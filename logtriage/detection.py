@@ -3,14 +3,70 @@ from datetime import datetime, timedelta
 import ipaddress
 
 
-def detect_ssh_brute_force(events, threshold, window_seconds):
-    """Return one alert per source IP using its strongest qualifying time window."""
-    if threshold <= 0 or window_seconds <= 0:
-        raise ValueError("threshold and window_seconds must be positive")
+EXPLICIT_FAILURE = "Failed"
+PAM_AGGREGATE_FAILURE = "pam_authentication_failure_aggregate"
 
-    attempts_by_ip = defaultdict(list)
+
+def _event_context(event):
+    return (
+        event.get("hostname"),
+        event.get("username"),
+    )
+
+
+def _same_time_window(first, second, window):
+    return abs(first - second) <= window
+
+
+def _deduplicate_aggregate_sessions(aggregates, window):
+    """Keep the strongest aggregate per PID-backed authentication session."""
+    sessions = defaultdict(list)
+    unscoped = {}
+
+    for timestamp, event, count in sorted(aggregates, key=lambda item: item[0]):
+        pid = event.get("pid")
+        context = _event_context(event)
+
+        if pid:
+            key = (*context, pid)
+            scoped_sessions = sessions[key]
+            if (
+                not scoped_sessions
+                or timestamp - scoped_sessions[-1]["last_seen"] > window
+            ):
+                scoped_sessions.append({
+                    "last_seen": timestamp,
+                    "aggregate": (timestamp, event, count),
+                })
+                continue
+
+            current_session = scoped_sessions[-1]
+            current_session["last_seen"] = timestamp
+            if count >= current_session["aggregate"][2]:
+                current_session["aggregate"] = (timestamp, event, count)
+            continue
+
+        # Without a PID, only exact duplicate evidence can be safely collapsed.
+        key = (*context, timestamp, count)
+        unscoped.setdefault(key, (timestamp, event, count))
+
+    return [
+        session["aggregate"]
+        for scoped_sessions in sessions.values()
+        for session in scoped_sessions
+    ] + list(unscoped.values())
+
+
+def _failure_evidence(events, window):
+    explicit_by_ip = defaultdict(list)
+    aggregate_by_ip = defaultdict(list)
+
     for event in events:
-        if event.get("service") != "sshd" or event.get("event_type") != "Failed":
+        if event.get("service") != "sshd":
+            continue
+
+        event_type = event.get("event_type")
+        if event_type not in {EXPLICIT_FAILURE, PAM_AGGREGATE_FAILURE}:
             continue
 
         source_ip = event.get("source_ip")
@@ -24,52 +80,125 @@ def detect_ssh_brute_force(events, threshold, window_seconds):
         except (TypeError, ValueError):
             continue
 
-        attempts_by_ip[normalized_ip].append((parsed_timestamp, event))
+        if event_type == EXPLICIT_FAILURE:
+            explicit_by_ip[normalized_ip].append((parsed_timestamp, event, 1))
+            continue
 
-    alerts = []
+        failure_count = event.get("failure_count")
+        if not isinstance(failure_count, int) or failure_count <= 0:
+            continue
+        aggregate_by_ip[normalized_ip].append(
+            (parsed_timestamp, event, failure_count)
+        )
+
+    evidence_by_ip = defaultdict(list)
+    source_ips = explicit_by_ip.keys() | aggregate_by_ip.keys()
+
+    for source_ip in source_ips:
+        explicit = explicit_by_ip[source_ip]
+        evidence_by_ip[source_ip].extend(
+            (timestamp, event, count, "explicit")
+            for timestamp, event, count in explicit
+        )
+
+        aggregates = _deduplicate_aggregate_sessions(
+            aggregate_by_ip[source_ip],
+            window,
+        )
+        for aggregate_time, aggregate_event, aggregate_count in aggregates:
+            aggregate_pid = aggregate_event.get("pid")
+            aggregate_context = _event_context(aggregate_event)
+            exact_overlap = 0
+            ambiguous_overlap = False
+
+            for explicit_time, explicit_event, _ in explicit:
+                if _event_context(explicit_event) != aggregate_context:
+                    continue
+                if not _same_time_window(explicit_time, aggregate_time, window):
+                    continue
+
+                explicit_pid = explicit_event.get("pid")
+                if aggregate_pid and explicit_pid:
+                    if aggregate_pid == explicit_pid:
+                        exact_overlap += 1
+                else:
+                    ambiguous_overlap = True
+
+            inferred_count = max(0, aggregate_count - exact_overlap)
+            if ambiguous_overlap:
+                inferred_count = 0
+
+            if inferred_count:
+                evidence_by_ip[source_ip].append(
+                    (
+                        aggregate_time,
+                        aggregate_event,
+                        inferred_count,
+                        "pam_aggregate_inferred",
+                    )
+                )
+
+    return evidence_by_ip
+
+
+def detect_ssh_brute_force(events, threshold, window_seconds):
+    """Return one alert per source IP using its strongest qualifying time window."""
+    if threshold <= 0 or window_seconds <= 0:
+        raise ValueError("threshold and window_seconds must be positive")
+
     window = timedelta(seconds=window_seconds)
+    attempts_by_ip = _failure_evidence(events, window)
+    alerts = []
 
     for source_ip, attempts in attempts_by_ip.items():
         attempts.sort(key=lambda item: item[0])
         left = 0
+        current_count = 0
+        best_count = 0
         best_start = 0
         best_end = -1
 
-        for right, (current_time, _) in enumerate(attempts):
+        for right, (current_time, _, count, _) in enumerate(attempts):
+            current_count += count
             while current_time - attempts[left][0] > window:
+                current_count -= attempts[left][2]
                 left += 1
 
-            if right - left > best_end - best_start:
+            if current_count > best_count:
+                best_count = current_count
                 best_start = left
                 best_end = right
 
-        failed_attempts = best_end - best_start + 1
-        if failed_attempts < threshold:
+        if best_count < threshold:
             continue
 
         detected_events = attempts[best_start:best_end + 1]
         usernames = sorted({
             event.get("username")
-            for _, event in detected_events
+            for _, event, _, _ in detected_events
             if event.get("username")
         })
         target_hosts = sorted({
             event.get("hostname")
-            for _, event in detected_events
+            for _, event, _, _ in detected_events
             if event.get("hostname")
         })
+        evidence_counts = defaultdict(int)
+        for _, _, count, evidence_type in detected_events:
+            evidence_counts[evidence_type] += count
 
         alerts.append({
             "rule": "ssh_brute_force",
             "severity": "medium",
             "source_ip": source_ip,
-            "failed_attempts": failed_attempts,
+            "failed_attempts": best_count,
             "threshold": threshold,
             "window_seconds": window_seconds,
             "first_seen": detected_events[0][0].isoformat(),
             "last_seen": detected_events[-1][0].isoformat(),
             "usernames": usernames,
             "target_hosts": target_hosts,
+            "evidence_counts": dict(sorted(evidence_counts.items())),
         })
 
     return sorted(alerts, key=lambda alert: alert["source_ip"])

@@ -39,6 +39,7 @@ Accepted password for <username> from <source_ip> port <source_port> <protocol>
 Failed password for <username> from <source_ip> port <source_port> <protocol>
 Failed password for invalid user <username> from <source_ip> port <source_port> <protocol>
 pam_unix(sshd:session): session opened for user <username>(uid=<uid>) by <target_user>(uid=<target_uid>)
+PAM <count> more authentication failures; logname=<logname> uid=<uid> euid=<euid> tty=<tty> ruser=<ruser> rhost=<source_ip> user=<username>
 ```
 
 Extracted fields:
@@ -51,16 +52,28 @@ Extracted fields:
 - `protocol`
 - `uid`
 - `target_user`
+- `failure_count`
 
 Notes:
 - `source_ip` is validated with Python's `ipaddress` module.
 - IPv4 and IPv6 addresses are both supported.
+- PAM aggregate lines are parsed as `pam_authentication_failure_aggregate` events.
+
+### PAM Aggregate Counting
+
+OpenSSH can emit a PAM aggregate line alongside explicit `Failed password` lines for the same authentication session. The detector uses a conservative reconciliation rule:
+
+- Explicit failure events are always retained as individual attempts.
+- When hostname, username, PID, source IP, and time window match, the aggregate contributes only the portion not already represented by explicit failures.
+- Repeated aggregate lines for the same PID-backed session use the strongest observed count rather than being summed.
+- Aggregate evidence from distinct PID contexts or separate time windows remains distinct.
+- If PID context is missing and an explicit failure may overlap, the aggregate is treated as corroboration and adds no attempts. This can undercount ambiguous logs, but avoids producing inflated alerts.
+- Aggregate-only attempts inherit the aggregate line's timestamp because the individual failure times are not present in that message.
 
 Currently unsupported SSH examples:
 
 ```text
 Connection closed by authenticating user analyst 203.0.113.10 port 61827 [preauth]
-PAM 2 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.10  user=analyst
 ```
 
 These lines pass timestamp/header parsing, but are reported as `message_no_match`.

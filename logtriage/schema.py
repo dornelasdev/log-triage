@@ -10,6 +10,7 @@ FIELDNAMES = [
     "source_ip",
     "source_port",
     "protocol",
+    "failure_count",
     "message",
     "logname",
     "uid",

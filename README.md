@@ -16,6 +16,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - SSH parsing:
   - `Accepted` and `Failed` events.
   - `ssh_session_opened` events.
+  - PAM aggregate authentication-failure evidence.
   - user validity (`valid` / `invalid`)
   - IP extraction and validation with `ipaddress` (IPv4 + IPv6)
 - Sudo parsing:
@@ -41,6 +42,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - Rule-based SSH brute-force detection:
   - groups failed authentications by source IP.
   - detects the strongest time window for each IPv4 or IPv6 source.
+  - reconciles PID-backed PAM aggregates with explicit failures to avoid double-counting.
   - defaults to 5 failures within 60 seconds.
   - supports configurable thresholds and time windows.
 - Optional `summary.json` export with parsing totals, event breakdowns, detection settings, and alerts.
@@ -157,6 +159,7 @@ Core fields:
 
 Additional fields are filled when available (for example, SSH network fields or sudo-specific fields):
 - user_validity, source_ip, source_port, protocol
+- failure_count
 - logname, uid, euid, tty, ruser, rhost, target_user, command, pwd
 
 Non-applicable fields remain empty in CSV / `null` in JSON.
@@ -176,6 +179,7 @@ The optional `outputs/summary.json` report contains:
 - Parsing currently focuses on specific message formats per service.
 - Unsupported formats are skipped and counted in `lines_skipped`.
 - SSH brute-force detection reports one strongest qualifying window per source IP and parser run.
+- PAM aggregate counts are treated as corroborating evidence when overlap cannot be resolved safely because PID context is missing.
 
 #### Disclaimer
 

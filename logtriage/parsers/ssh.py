@@ -17,6 +17,17 @@ ssh_session_opened_pattern = re.compile(
     r"(?P<target_user>\S+)\(uid=(?P<target_uid>\d+)\)$"
 )
 
+ssh_pam_aggregate_failure_pattern = re.compile(
+    r"^PAM (?P<failure_count>\d+) more authentication failures?; "
+    r"logname=(?P<logname>\S*) "
+    r"uid=(?P<uid>\d+) "
+    r"euid=(?P<euid>\d+) "
+    r"tty=(?P<tty>\S*) "
+    r"ruser=(?P<ruser>\S*) "
+    r"rhost=(?P<source_ip>\S+)\s+"
+    r"user=(?P<username>\S+)$"
+)
+
 
 def parse_message_ssh(str_message):
     match = ssh_message_pattern.match(str_message)
@@ -48,6 +59,33 @@ def parse_message_ssh(str_message):
             "protocol": None,
             "uid": match.group("uid"),
             "target_user": match.group("target_user"),
+        }
+
+    match = ssh_pam_aggregate_failure_pattern.match(str_message)
+    if match:
+        failure_count = int(match.group("failure_count"))
+        if failure_count <= 0:
+            return None
+
+        try:
+            ipaddress.ip_address(match.group("source_ip"))
+        except ValueError:
+            return None
+
+        return {
+            "event_type": "pam_authentication_failure_aggregate",
+            "user_validity": None,
+            "username": match.group("username"),
+            "source_ip": match.group("source_ip"),
+            "source_port": None,
+            "protocol": None,
+            "failure_count": failure_count,
+            "logname": match.group("logname"),
+            "uid": match.group("uid"),
+            "euid": match.group("euid"),
+            "tty": match.group("tty"),
+            "ruser": match.group("ruser"),
+            "rhost": match.group("source_ip"),
         }
 
     return None

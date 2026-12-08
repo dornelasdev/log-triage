@@ -47,8 +47,8 @@ Expected behavior:
 
 Expected summary:
 ```text
-Total events parsed: 7
-Lines skipped: 2
+Total events parsed: 8
+Lines skipped: 1
 ```
 
 ## Service Filtering
@@ -61,8 +61,9 @@ uv run python triage.py -i sample-logs/ubuntu_poc.log -t sshd -o json
 
 Expected behavior:
 - SSH password events are parsed.
+- SSH PAM aggregate failure evidence is parsed and reconciled with explicit failures.
 - Sudo and cron lines are reported as `service_filtered_by_type`.
-- Unsupported SSH session/PAM lines are reported as `message_no_match`.
+- Unsupported SSH pre-auth connection lines are reported as `message_no_match`.
 
 ## Output Selection
 

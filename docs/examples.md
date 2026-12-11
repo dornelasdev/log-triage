@@ -51,6 +51,19 @@ Total events parsed: 8
 Lines skipped: 1
 ```
 
+## Legacy Source Year and Timezone
+
+Supply the year and IANA timezone of the machine that wrote the legacy timestamps.
+
+```bash
+uv run python triage.py -i tests/fixtures/ssh_source_timestamps.log -o json \
+  --source-year 2024 --source-timezone Asia/Tokyo
+```
+
+In the fixture, the tool interprets `Jan  1 01:00:00` as
+`2024-01-01T01:00:00+09:00`. The ISO entry keeps
+`2023-12-31T16:00:00+00:00`, which is the same instant.
+
 ## Service Filtering
 
 Parse only SSH events:

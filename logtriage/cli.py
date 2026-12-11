@@ -1,8 +1,10 @@
 import argparse
 from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from logtriage.config import (
     DEFAULT_INPUT_FILE,
+    DEFAULT_SOURCE_TIMEZONE,
     DEFAULT_SSH_THRESHOLD,
     DEFAULT_SSH_WINDOW_SECONDS,
 )
@@ -13,6 +15,21 @@ def positive_int(value):
     if parsed_value <= 0:
         raise argparse.ArgumentTypeError("value must be a positive integer")
     return parsed_value
+
+
+def source_year(value):
+    year = int(value)
+    if not 1 <= year <= 9999:
+        raise argparse.ArgumentTypeError("source year must be between 1 and 9999")
+    return year
+
+
+def source_timezone(value):
+    try:
+        ZoneInfo(value)
+    except (ValueError, ZoneInfoNotFoundError) as error:
+        raise argparse.ArgumentTypeError(f"unknown IANA timezone: {value!r}") from error
+    return value
 
 
 def get_args():
@@ -36,6 +53,20 @@ def get_args():
         default=DEFAULT_INPUT_FILE,
         type=Path,
         help="Path to the log file to parse",
+    )
+
+    parser.add_argument(
+        "--source-year",
+        type=source_year,
+        metavar="YEAR",
+        help="Year for legacy syslog timestamps (default: current local year)",
+    )
+
+    parser.add_argument(
+        "--source-timezone",
+        type=source_timezone,
+        metavar="IANA_ZONE",
+        help=f"Timezone for legacy syslog timestamps (default: {DEFAULT_SOURCE_TIMEZONE})",
     )
 
     parser.add_argument(

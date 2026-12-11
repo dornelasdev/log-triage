@@ -27,6 +27,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - Timestamp normalization:
   - supports legacy syslog timestamps and ISO timestamps with timezone offsets.
   - keeps original `timestamp` and adds `iso_timestamp`.
+  - accepts `--source-year` and `--source-timezone` for legacy syslog imports.
 - Output formats:
   - `-o csv`
   - `-o json`

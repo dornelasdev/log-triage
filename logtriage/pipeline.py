@@ -1,4 +1,5 @@
 from logtriage.cli import get_output
+from logtriage.config import DEFAULT_SOURCE_TIMEZONE
 from logtriage.detection import detect_ssh_brute_force
 from logtriage.parsers.header import parse_log_line, regex_timestamp
 from logtriage.router import route_message
@@ -8,6 +9,8 @@ from logtriage.writers import write_outputs, write_summary
 
 def run_pipeline(args):
     write_json, write_csv = get_output(args)
+    source_year = args.source_year
+    source_timezone = args.source_timezone or DEFAULT_SOURCE_TIMEZONE
 
     unparsed_events = []
     events = []
@@ -28,7 +31,7 @@ def run_pipeline(args):
                 lines_skipped += 1
                 continue
 
-            parsed_header = parse_log_line(line)
+            parsed_header = parse_log_line(line, year=source_year, tz_name=source_timezone)
             if parsed_header is None:
                 unparsed_events.append({
                     "line": line,

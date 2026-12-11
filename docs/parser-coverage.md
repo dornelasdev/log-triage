@@ -13,8 +13,10 @@ Jun 27 13:51:07
 ```
 
 Notes:
-- Legacy syslog timestamps do not include a year, so the tool adds the current local year during normalization.
-- ISO timestamps already include the year and timezone offset, so the tool preserves that information in `iso_timestamp`.
+- Legacy syslog timestamps lack a year and timezone. The defaults are the current local year and `Europe/Lisbon`. Use `--source-year YEAR` and `--source-timezone IANA_ZONE` to override them.
+- The selected year applies to all legacy lines in the input. Split legacy logs by year when they cross a year boundary.
+- A repeated local time during a daylight-saving transition uses its first occurrence. Use logs with explicit offsets when that distinction matters.
+- ISO timestamps retain their own year and offset in `iso_timestamp`, including when source options are supplied.
 
 ## Supported Services
 

@@ -68,6 +68,7 @@ OpenSSH can emit a PAM aggregate line alongside explicit `Failed password` lines
 - Explicit failure events are always retained as individual attempts.
 - When hostname, username, PID, source IP, and time window match, the aggregate contributes only the portion not already represented by explicit failures.
 - Repeated aggregate lines for the same PID-backed session use the strongest observed count rather than being summed.
+- For PID-less summaries from the same host, user, and source IP, a gap at or below the configured detection window keeps successive summaries in one group. Only the largest reported count contributes, so nearby summaries reporting 2 and 3 failures contribute at most 3 inferred attempts. This can undercount separate sessions when the log omits their PIDs.
 - Aggregate evidence from distinct PID contexts or separate time windows remains distinct.
 - If PID context is missing and an explicit failure may overlap, the aggregate is treated as corroboration and adds no attempts. This can undercount ambiguous logs, but avoids producing inflated alerts.
 - Aggregate-only attempts inherit the aggregate line's timestamp because the individual failure times are not present in that message.

@@ -1,0 +1,2 @@
+Sep 20 10:00:10 ubuntu-vm sshd: PAM 2 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.10 user=analyst
+Sep 20 10:01:10 ubuntu-vm sshd: PAM 3 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.10 user=analyst

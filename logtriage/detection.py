@@ -19,42 +19,32 @@ def _same_time_window(first, second, window):
 
 
 def _deduplicate_aggregate_sessions(aggregates, window):
-    """Keep the strongest aggregate per PID-backed authentication session."""
+    """Keep the strongest aggregate in each nearby group of matching summaries."""
     sessions = defaultdict(list)
-    unscoped = {}
 
     for timestamp, event, count in sorted(aggregates, key=lambda item: item[0]):
-        pid = event.get("pid")
-        context = _event_context(event)
-
-        if pid:
-            key = (*context, pid)
-            scoped_sessions = sessions[key]
-            if (
-                not scoped_sessions
-                or timestamp - scoped_sessions[-1]["last_seen"] > window
-            ):
-                scoped_sessions.append({
-                    "last_seen": timestamp,
-                    "aggregate": (timestamp, event, count),
-                })
-                continue
-
-            current_session = scoped_sessions[-1]
-            current_session["last_seen"] = timestamp
-            if count >= current_session["aggregate"][2]:
-                current_session["aggregate"] = (timestamp, event, count)
+        key = (*_event_context(event), event.get("pid") or None)
+        scoped_sessions = sessions[key]
+        if (
+            not scoped_sessions
+            or timestamp - scoped_sessions[-1]["last_seen"] > window
+        ):
+            scoped_sessions.append({
+                "last_seen": timestamp,
+                "aggregate": (timestamp, event, count),
+            })
             continue
 
-        # Without a PID, only exact duplicate evidence can be safely collapsed.
-        key = (*context, timestamp, count)
-        unscoped.setdefault(key, (timestamp, event, count))
+        current_session = scoped_sessions[-1]
+        current_session["last_seen"] = timestamp
+        if count >= current_session["aggregate"][2]:
+            current_session["aggregate"] = (timestamp, event, count)
 
     return [
         session["aggregate"]
         for scoped_sessions in sessions.values()
         for session in scoped_sessions
-    ] + list(unscoped.values())
+    ]
 
 
 def _failure_evidence(events, window):

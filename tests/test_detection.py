@@ -158,3 +158,53 @@ def test_ambiguous_pid_overlap_is_not_added_to_explicit_failure():
     alerts = detect_ssh_brute_force(events, threshold=2, window_seconds=60)
 
     assert alerts == []
+
+
+def test_nearby_pidless_aggregates_count_only_the_largest_summary():
+    events = load_ssh_fixture("ssh_pam_pidless_nearby.log")
+
+    alert, = detect_ssh_brute_force(events, threshold=3, window_seconds=60)
+
+    assert alert["failed_attempts"] == 3
+    assert alert["evidence_counts"] == {"pam_aggregate_inferred": 3}
+    assert detect_ssh_brute_force(events, threshold=4, window_seconds=60) == []
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("hostname", "other-vm"), ("username", "other-user")],
+)
+def test_nearby_pidless_aggregates_keep_distinct_contexts(field, value):
+    events = load_ssh_fixture("ssh_pam_pidless_nearby.log")
+    events[1][field] = value
+
+    alert, = detect_ssh_brute_force(events, threshold=5, window_seconds=60)
+
+    assert alert["failed_attempts"] == 5
+
+
+def test_pidless_aggregates_outside_the_window_remain_separate():
+    other_user = pam_aggregate_event("2026-09-20T10:00:00+00:00", 2, pid="2401")
+    other_user["username"] = "other-user"
+    events = [
+        pam_aggregate_event("2026-09-20T10:00:00+00:00", 2),
+        pam_aggregate_event("2026-09-20T10:01:01+00:00", 3),
+        other_user,
+    ]
+
+    alert, = detect_ssh_brute_force(events, threshold=4, window_seconds=60)
+
+    assert alert["failed_attempts"] == 4
+    assert alert["first_seen"] == "2026-09-20T10:00:00+00:00"
+
+
+def test_nearby_pidless_aggregates_keep_distinct_source_ips():
+    events = load_ssh_fixture("ssh_pam_pidless_nearby.log")
+    events[1]["source_ip"] = "203.0.113.11"
+
+    alerts = detect_ssh_brute_force(events, threshold=2, window_seconds=60)
+
+    assert [(alert["source_ip"], alert["failed_attempts"]) for alert in alerts] == [
+        ("203.0.113.10", 2),
+        ("203.0.113.11", 3),
+    ]

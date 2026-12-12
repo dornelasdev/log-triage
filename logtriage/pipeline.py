@@ -17,7 +17,7 @@ def run_pipeline(args):
     lines_skipped = 0
 
     with open(args.input, "r") as file:
-        for line in file:
+        for line_number, line in enumerate(file, start=1):
             line = line.strip()
             if not line:
                 continue
@@ -56,7 +56,7 @@ def run_pipeline(args):
                 lines_skipped += 1
                 continue
 
-            event = {**parsed_header, **parsed_message}
+            event = {**parsed_header, **parsed_message, "line_number": line_number}
             events.append(event)
 
     detections = detect_ssh_brute_force(

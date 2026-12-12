@@ -1,4 +1,5 @@
 import argparse
+import csv
 import json
 import subprocess
 import sys
@@ -83,3 +84,38 @@ def test_cli_normalizes_legacy_and_iso_ssh_failures_to_same_instant(tmp_path):
     assert report["totals"] == {"events_parsed": 2, "lines_skipped": 0}
     alert, = report["detections"]
     assert alert["failed_attempts"] == 2
+
+
+def test_cli_exports_line_references_for_counted_and_overlapping_evidence(tmp_path):
+    overlap = PROJECT_ROOT / "tests" / "fixtures" / "ssh_pam_overlap.log"
+    fixture = tmp_path / "ssh_evidence.log"
+    fixture.write_text("\nunsupported test line\n" + overlap.read_text())
+    subprocess.run(
+        [
+            sys.executable, str(PROJECT_ROOT / "triage.py"),
+            "-i", str(fixture), "-o", "both", "--ssh-threshold", "2", "--export-summary",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    output_dir = tmp_path / "outputs"
+    report = json.loads((output_dir / "summary.json").read_text())
+    assert report["input_file"] == str(fixture)
+    assert report["totals"] == {"events_parsed": 3, "lines_skipped": 1}
+    alert, = report["detections"]
+    assert alert["failed_attempts"] == 2
+    assert alert["evidence"] == [
+        {"line_number": 3, "event_type": "Failed", "contributed_attempts": 1},
+        {"line_number": 4, "event_type": "Failed", "contributed_attempts": 1},
+        {
+            "line_number": 5,
+            "event_type": "pam_authentication_failure_aggregate",
+            "contributed_attempts": 0,
+        },
+    ]
+
+    events = json.loads((output_dir / "parsed_events.json").read_text())
+    assert [event["line_number"] for event in events] == [3, 4, 5]
+    with (output_dir / "parsed_events.csv").open(newline="") as parsed_csv:
+        assert [row["line_number"] for row in csv.DictReader(parsed_csv)] == ["3", "4", "5"]

@@ -73,6 +73,20 @@ OpenSSH can emit a PAM aggregate line alongside explicit `Failed password` lines
 - If PID context is missing and an explicit failure may overlap, the aggregate is treated as corroboration and adds no attempts. This can undercount ambiguous logs, but avoids producing inflated alerts.
 - Aggregate-only attempts inherit the aggregate line's timestamp because the individual failure times are not present in that message.
 
+### Alert Evidence
+
+Each detection in `summary.json` includes an `evidence` list sorted by
+`line_number`. These are one-based physical line numbers in the report's
+`input_file`, including gaps for blank or skipped lines. Parsed JSON and CSV
+use the same line numbers.
+
+Each reference includes the parsed `event_type` and `contributed_attempts`.
+Explicit failures contribute one attempt. A PAM summary may contribute
+inferred attempts or zero if it was suppressed. Zero-count references
+are included when linked to counted evidence in the selected alert window,
+even if the referenced line falls outside the window. The references contain
+no raw log text. Use the original, unmodified input file to resolve them.
+
 Currently unsupported SSH examples:
 
 ```text

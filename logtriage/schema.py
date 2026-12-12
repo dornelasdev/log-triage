@@ -21,6 +21,7 @@ FIELDNAMES = [
     "target_user",
     "command",
     "pwd",
+    "line_number",
 ]
 
 UNPARSED_FIELDNAMES = ["line", "reason", "service_guess"]

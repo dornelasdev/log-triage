@@ -46,7 +46,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
   - reconciles PID-backed PAM aggregates with explicit failures to avoid double-counting.
   - defaults to 5 failures within 60 seconds.
   - supports configurable thresholds and time windows.
-- Optional `summary.json` export with parsing totals, event breakdowns, detection settings, and alerts.
+- Optional `summary.json` export with parsing totals, event breakdowns, detection settings, and source-line references for alerts.
 
 
 ## Project Structure
@@ -157,6 +157,7 @@ Core fields:
 - event_type
 - username
 - message
+- line_number
 
 Additional fields are filled when available (for example, SSH network fields or sudo-specific fields):
 - user_validity, source_ip, source_port, protocol
@@ -169,7 +170,7 @@ The optional `outputs/summary.json` report contains:
 - parsed and skipped totals
 - counts by service and event type
 - SSH detection configuration
-- rule-based detection results
+- rule-based detection results with per-line attempt contributions
 
 ### Roadmap (Short-Term)
 

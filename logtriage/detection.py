@@ -19,7 +19,7 @@ def _same_time_window(first, second, window):
 
 
 def _deduplicate_aggregate_sessions(aggregates, window):
-    """Keep the strongest aggregate in each nearby group of matching summaries."""
+    """Keep the strongest aggregate and the suppressed summaries in each group."""
     sessions = defaultdict(list)
 
     for timestamp, event, count in sorted(aggregates, key=lambda item: item[0]):
@@ -32,16 +32,20 @@ def _deduplicate_aggregate_sessions(aggregates, window):
             scoped_sessions.append({
                 "last_seen": timestamp,
                 "aggregate": (timestamp, event, count),
+                "suppressed": [],
             })
             continue
 
         current_session = scoped_sessions[-1]
         current_session["last_seen"] = timestamp
         if count >= current_session["aggregate"][2]:
+            current_session["suppressed"].append(current_session["aggregate"][1])
             current_session["aggregate"] = (timestamp, event, count)
+        else:
+            current_session["suppressed"].append(event)
 
     return [
-        session["aggregate"]
+        session
         for scoped_sessions in sessions.values()
         for session in scoped_sessions
     ]
@@ -82,6 +86,7 @@ def _failure_evidence(events, window):
         )
 
     evidence_by_ip = defaultdict(list)
+    corroboration_by_ip = defaultdict(list)
     source_ips = explicit_by_ip.keys() | aggregate_by_ip.keys()
 
     for source_ip in source_ips:
@@ -95,11 +100,13 @@ def _failure_evidence(events, window):
             aggregate_by_ip[source_ip],
             window,
         )
-        for aggregate_time, aggregate_event, aggregate_count in aggregates:
+        for session in aggregates:
+            aggregate_time, aggregate_event, aggregate_count = session["aggregate"]
             aggregate_pid = aggregate_event.get("pid")
             aggregate_context = _event_context(aggregate_event)
             exact_overlap = 0
             ambiguous_overlap = False
+            overlap_lines = set()
 
             for explicit_time, explicit_event, _ in explicit:
                 if _event_context(explicit_event) != aggregate_context:
@@ -109,10 +116,14 @@ def _failure_evidence(events, window):
 
                 explicit_pid = explicit_event.get("pid")
                 if aggregate_pid and explicit_pid:
-                    if aggregate_pid == explicit_pid:
-                        exact_overlap += 1
+                    if aggregate_pid != explicit_pid:
+                        continue
+                    exact_overlap += 1
                 else:
                     ambiguous_overlap = True
+
+                if (line_number := explicit_event.get("line_number")) is not None:
+                    overlap_lines.add(line_number)
 
             inferred_count = max(0, aggregate_count - exact_overlap)
             if ambiguous_overlap:
@@ -127,8 +138,42 @@ def _failure_evidence(events, window):
                         "pam_aggregate_inferred",
                     )
                 )
+                line_number = aggregate_event.get("line_number")
+                supporting_lines = {line_number} if line_number is not None else set()
+                corroborating_events = session["suppressed"]
+            else:
+                supporting_lines = overlap_lines
+                corroborating_events = [aggregate_event, *session["suppressed"]]
 
-    return evidence_by_ip
+            if supporting_lines and corroborating_events:
+                corroboration_by_ip[source_ip].append((supporting_lines, corroborating_events))
+
+    return evidence_by_ip, corroboration_by_ip
+
+
+def _source_line_evidence(detected_events, corroboration):
+    evidence = {}
+    for _, event, count, _ in detected_events:
+        if (line_number := event.get("line_number")) is not None:
+            evidence[line_number] = {
+                "line_number": line_number,
+                "event_type": event["event_type"],
+                "contributed_attempts": count,
+            }
+
+    counted_lines = set(evidence)
+    for supporting_lines, events in corroboration:
+        if counted_lines.isdisjoint(supporting_lines):
+            continue
+        for event in events:
+            if (line_number := event.get("line_number")) is not None:
+                evidence.setdefault(line_number, {
+                    "line_number": line_number,
+                    "event_type": event["event_type"],
+                    "contributed_attempts": 0,
+                })
+
+    return [evidence[line_number] for line_number in sorted(evidence)]
 
 
 def detect_ssh_brute_force(events, threshold, window_seconds):
@@ -137,7 +182,7 @@ def detect_ssh_brute_force(events, threshold, window_seconds):
         raise ValueError("threshold and window_seconds must be positive")
 
     window = timedelta(seconds=window_seconds)
-    attempts_by_ip = _failure_evidence(events, window)
+    attempts_by_ip, corroboration_by_ip = _failure_evidence(events, window)
     alerts = []
 
     for source_ip, attempts in attempts_by_ip.items():
@@ -189,6 +234,7 @@ def detect_ssh_brute_force(events, threshold, window_seconds):
             "usernames": usernames,
             "target_hosts": target_hosts,
             "evidence_counts": dict(sorted(evidence_counts.items())),
+            "evidence": _source_line_evidence(detected_events, corroboration_by_ip[source_ip]),
         })
 
     return sorted(alerts, key=lambda alert: alert["source_ip"])

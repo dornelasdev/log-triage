@@ -33,10 +33,10 @@ def pam_aggregate_event(timestamp, failure_count, pid=None):
 
 def load_ssh_fixture(name):
     events = []
-    for line in (FIXTURES / name).read_text().splitlines():
+    for line_number, line in enumerate((FIXTURES / name).read_text().splitlines(), start=1):
         header = parse_log_line(line)
         message = parse_message_ssh(header["message"])
-        events.append({**header, **message})
+        events.append({**header, **message, "line_number": line_number})
     return events
 
 
@@ -136,6 +136,9 @@ def test_preserves_distinct_attempt_fixture():
         "explicit": 2,
         "pam_aggregate_inferred": 1,
     }
+    assert [
+        (ref["line_number"], ref["contributed_attempts"]) for ref in alerts[0]["evidence"]
+    ] == [(1, 1), (2, 1), (3, 1)]
 
 
 def test_does_not_sum_repeated_aggregate_for_same_session():
@@ -167,7 +170,22 @@ def test_nearby_pidless_aggregates_count_only_the_largest_summary():
 
     assert alert["failed_attempts"] == 3
     assert alert["evidence_counts"] == {"pam_aggregate_inferred": 3}
+    assert [
+        (ref["line_number"], ref["contributed_attempts"]) for ref in alert["evidence"]
+    ] == [(1, 0), (2, 3)]
     assert detect_ssh_brute_force(events, threshold=4, window_seconds=60) == []
+
+
+def test_alert_evidence_omits_summaries_linked_only_to_other_windows():
+    events = load_ssh_fixture("ssh_pam_overlap.log")
+    events.extend([
+        {**ssh_event("2026-09-20T10:05:00+00:00"), "pid": "2401", "line_number": 4},
+        {**pam_aggregate_event("2026-09-20T10:05:01+00:00", 1, pid="2401"), "line_number": 5},
+    ])
+
+    alert, = detect_ssh_brute_force(events, threshold=2, window_seconds=60)
+
+    assert [ref["line_number"] for ref in alert["evidence"]] == [1, 2, 3]
 
 
 @pytest.mark.parametrize(

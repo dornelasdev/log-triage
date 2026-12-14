@@ -1,0 +1,3 @@
+2026-09-20T10:00:00+00:00 ubuntu-vm sshd[2201]: Connection closed by authenticating user analyst 203.0.113.10 port 61001 [preauth]
+2026-09-20T10:00:10+00:00 ubuntu-vm sshd[2202]: Disconnected from invalid user guest 2001:db8::10 port 61002 [preauth]
+2026-09-20T10:00:10+00:00 ubuntu-vm sshd[2203]: Connection closed by 203.0.113.10 port 61003 [preauth]

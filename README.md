@@ -16,6 +16,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - SSH parsing:
   - `Accepted` and `Failed` events.
   - `ssh_session_opened` events.
+  - `ssh_preauth_disconnect` events for connection context.
   - PAM aggregate authentication-failure evidence.
   - user validity (`valid` / `invalid`)
   - IP extraction and validation with `ipaddress` (IPv4 + IPv6)

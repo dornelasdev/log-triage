@@ -119,3 +119,59 @@ def test_cli_exports_line_references_for_counted_and_overlapping_evidence(tmp_pa
     assert [event["line_number"] for event in events] == [3, 4, 5]
     with (output_dir / "parsed_events.csv").open(newline="") as parsed_csv:
         assert [row["line_number"] for row in csv.DictReader(parsed_csv)] == ["3", "4", "5"]
+
+
+@pytest.mark.parametrize("include_failures", [False, True], ids=["disconnect-only", "mixed"])
+def test_cli_exports_preauth_disconnects_as_context(tmp_path, include_failures):
+    fixtures = PROJECT_ROOT / "tests" / "fixtures"
+    input_text = (fixtures / "ssh_preauth_disconnects.log").read_text()
+    if include_failures:
+        input_text += (fixtures / "ssh_pam_overlap.log").read_text()
+    fixture = tmp_path / "ssh_context.log"
+    fixture.write_text(input_text)
+
+    subprocess.run(
+        [
+            sys.executable, str(PROJECT_ROOT / "triage.py"),
+            "-i", str(fixture), "-o", "both", "-t", "sshd",
+            "--ssh-threshold", "2", "--ssh-window", "60", "--export-summary",
+        ],
+        cwd=tmp_path,
+        check=True,
+    )
+
+    output_dir = tmp_path / "outputs"
+    events = json.loads((output_dir / "parsed_events.json").read_text())
+    report = json.loads((output_dir / "summary.json").read_text())
+    assert report["totals"] == {
+        "events_parsed": 6 if include_failures else 3,
+        "lines_skipped": 0,
+    }
+    assert report["by_event_type"]["ssh_preauth_disconnect"] == 3
+    expected_context = [
+        (1, "203.0.113.10", "61001", "analyst", None),
+        (2, "2001:db8::10", "61002", "guest", "invalid"),
+        (3, "203.0.113.10", "61003", None, None),
+    ]
+    assert [
+        (
+            event["line_number"], event["source_ip"], event["source_port"],
+            event["username"], event["user_validity"],
+        )
+        for event in events if event["event_type"] == "ssh_preauth_disconnect"
+    ] == expected_context
+    with (output_dir / "parsed_events.csv").open(newline="") as parsed_csv:
+        assert [
+            row["line_number"] for row in csv.DictReader(parsed_csv)
+            if row["event_type"] == "ssh_preauth_disconnect"
+        ] == ["1", "2", "3"]
+
+    if include_failures:
+        alert, = report["detections"]
+        assert alert["failed_attempts"] == 2
+        assert alert["evidence_counts"] == {"explicit": 2}
+        assert [
+            (ref["line_number"], ref["contributed_attempts"]) for ref in alert["evidence"]
+        ] == [(4, 1), (5, 1), (6, 0)]
+    else:
+        assert report["detections"] == []

@@ -43,12 +43,12 @@ Expected behavior:
 - Parses SSH accepted/failed password events.
 - Parses sudo command execution.
 - Parses cron command events.
-- Reports unsupported SSH session/PAM lines as `message_no_match`.
+- Includes the SSH pre-auth disconnect as a parsed context event.
 
 Expected summary:
 ```text
-Total events parsed: 8
-Lines skipped: 1
+Total events parsed: 9
+Lines skipped: 0
 ```
 
 ## Legacy Source Year and Timezone
@@ -76,7 +76,7 @@ Expected behavior:
 - SSH password events are parsed.
 - SSH PAM aggregate failure evidence is parsed and reconciled with explicit failures.
 - Sudo and cron lines are reported as `service_filtered_by_type`.
-- Unsupported SSH pre-auth connection lines are reported as `message_no_match`.
+- SSH pre-auth disconnects are exported with their input line numbers and contribute zero failed attempts.
 
 ## Output Selection
 

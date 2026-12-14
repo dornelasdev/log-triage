@@ -27,7 +27,7 @@ def test_route_unknown_service():
 
 
 def test_route_message_no_match():
-    message = "Connection closed by authenticating user analyst 203.0.113.10 port 61827 [preauth]"
+    message = "Connection closed by authenticating user analyst 203.0.113.10 port 61827"
 
     parsed_message, reason = route_message("sshd", message, "all")
 

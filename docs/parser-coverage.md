@@ -41,6 +41,9 @@ Accepted password for <username> from <source_ip> port <source_port> <protocol>
 Failed password for <username> from <source_ip> port <source_port> <protocol>
 Failed password for invalid user <username> from <source_ip> port <source_port> <protocol>
 pam_unix(sshd:session): session opened for user <username>(uid=<uid>) by <target_user>(uid=<target_uid>)
+Connection closed by authenticating user <username> <source_ip> port <source_port> [preauth]
+Disconnected from invalid user <username> <source_ip> port <source_port> [preauth]
+Connection closed by <source_ip> port <source_port> [preauth]
 PAM <count> more authentication failures; logname=<logname> uid=<uid> euid=<euid> tty=<tty> ruser=<ruser> rhost=<source_ip> user=<username>
 ```
 
@@ -60,6 +63,7 @@ Notes:
 - `source_ip` is validated with Python's `ipaddress` module.
 - IPv4 and IPv6 addresses are both supported.
 - PAM aggregate lines are parsed as `pam_authentication_failure_aggregate` events.
+- Supported `Connection closed by` and `Disconnected from` records with the `[preauth]` marker are exported as `ssh_preauth_disconnect`. The account is included when present. These records appear in the parsed events and summary counts and contribute zero attempts to brute-force detection.
 
 ### PAM Aggregate Counting
 
@@ -90,7 +94,7 @@ no raw log text. Use the original, unmodified input file to resolve them.
 Currently unsupported SSH examples:
 
 ```text
-Connection closed by authenticating user analyst 203.0.113.10 port 61827 [preauth]
+Connection closed by 203.0.113.10 port 61827
 ```
 
 These lines pass timestamp/header parsing, but are reported as `message_no_match`.
@@ -167,7 +171,6 @@ The tool currently reports these reason labels:
 Good next parser additions:
 
 - SSH session closed events
-- SSH pre-auth connection closed events
 - SSH PAM aggregate failure lines
 - Sudo session opened/closed events
 - Cron info/session events

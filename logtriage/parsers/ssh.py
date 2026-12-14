@@ -17,6 +17,12 @@ ssh_session_opened_pattern = re.compile(
     r"(?P<target_user>\S+)\(uid=(?P<target_uid>\d+)\)$"
 )
 
+ssh_preauth_disconnect_pattern = re.compile(
+    r"^(?:Connection closed by|Disconnected from) "
+    r"(?:(?:(?P<user_validity>invalid) user|authenticating user) (?P<username>\S+) )?"
+    r"(?P<source_ip>\S+) port (?P<source_port>\d+) \[preauth\]$"
+)
+
 ssh_pam_aggregate_failure_pattern = re.compile(
     r"^PAM (?P<failure_count>\d+) more authentication failures?; "
     r"logname=(?P<logname>\S*) "
@@ -59,6 +65,22 @@ def parse_message_ssh(str_message):
             "protocol": None,
             "uid": match.group("uid"),
             "target_user": match.group("target_user"),
+        }
+
+    match = ssh_preauth_disconnect_pattern.match(str_message)
+    if match:
+        source_ip = match.group("source_ip")
+        try:
+            ipaddress.ip_address(source_ip)
+        except ValueError:
+            return None
+
+        return {
+            "event_type": "ssh_preauth_disconnect",
+            "user_validity": match.group("user_validity"),
+            "username": match.group("username"),
+            "source_ip": source_ip,
+            "source_port": match.group("source_port"),
         }
 
     match = ssh_pam_aggregate_failure_pattern.match(str_message)

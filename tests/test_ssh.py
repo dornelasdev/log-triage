@@ -76,7 +76,13 @@ def test_parse_ssh_invalid_ip_returns_none():
     assert parse_message_ssh(message) is None
 
 
+def test_preauth_disconnect_with_invalid_ip_returns_none():
+    message = "Connection closed by 999.999.999.999 port 61827 [preauth]"
+
+    assert parse_message_ssh(message) is None
+
+
 def test_parse_unsupported_ssh_message_returns_none():
-    message = "Connection closed by authenticating user analyst 203.0.113.10 port 61827 [preauth]"
+    message = "Connection closed by authenticating user analyst 203.0.113.10 port 61827"
 
     assert parse_message_ssh(message) is None

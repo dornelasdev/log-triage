@@ -31,7 +31,7 @@ File:
 
 Purpose:
 
-Sanitized logs generated from an Ubuntu VM. This sample includes both supported and unsupported real-world auth log formats.
+Sanitized logs generated from an Ubuntu VM. This sample contains password login attempts, session context, PAM summaries, and sudo and cron activity.
 
 Command:
 
@@ -109,7 +109,7 @@ uv run python triage.py -i sample-logs/auth.log -o json --export-summary
 Threshold and window values can be adjusted. This command detects the two close SSH failures in the Ubuntu PoC sample:
 
 ```bash
-uv run python triage.py -i sample-logs/ubuntu_poc.log -o json --ssh-threshold 2 --ssh-window 30 --export-summary
+uv run python triage.py -i sample-logs/ubuntu_poc.log -o json --source-year 2026 --ssh-threshold 2 --ssh-window 30 --export-summary
 ```
 
 Detection results always appear in the terminal summary. With `--export-summary`, the full report is also written to `outputs/summary.json`.

@@ -44,7 +44,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - Rule-based SSH brute-force detection:
   - groups failed authentications by source IP.
   - detects the strongest time window for each IPv4 or IPv6 source.
-  - reconciles PID-backed PAM aggregates with explicit failures to avoid double-counting.
+  - reconciles PAM aggregates with explicit failures and deduplicates nearby PID-less summaries.
   - defaults to 5 failures within 60 seconds.
   - supports configurable thresholds and time windows.
 - Flags an observed SSH password login within five minutes of a qualifying failure burst for the same host, account, and source IP.
@@ -96,7 +96,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 3. Parse header.
 4. Route message parsing by `service`.
 5. Merge header + parsed message into a unified event object.
-6. Evaluate parsed SSH failures against the configured detection rule.
+6. Evaluate SSH failure bursts and correlate qualifying bursts with subsequent password logins.
 7. Export events as CSV, JSON, or both.
 8. Optionally export the summary and detections to `outputs/summary.json`.
 
@@ -106,7 +106,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 Install `uv`, then create the project environment and install its locked dependencies:
 
 ```bash
-uv sync
+uv sync --locked
 ```
 
 ## Usage
@@ -139,13 +139,14 @@ Output format? [json/csv/both]:
 For runnable examples, see [docs/examples.md](docs/examples.md).
 For supported and unsupported parser patterns, see [docs/parser-coverage.md](docs/parser-coverage.md).
 For manual validation notes, see [docs/test-runs.md](docs/test-runs.md).
+For release highlights and output compatibility notes, see [CHANGELOG.md](CHANGELOG.md).
 
 ## Testing
 
 Run the automated test suite:
 
 ```bash
-uv run pytest
+uv run --locked pytest
 ```
 
 ## Output Schema

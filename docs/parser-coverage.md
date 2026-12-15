@@ -187,7 +187,6 @@ The tool currently reports these reason labels:
 Good next parser additions:
 
 - SSH session closed events
-- SSH PAM aggregate failure lines
 - Sudo session opened/closed events
 - Cron info/session events
 - `pkexec` / `polkit` events

@@ -1,6 +1,6 @@
 from logtriage.cli import get_output
 from logtriage.config import DEFAULT_SOURCE_TIMEZONE
-from logtriage.detection import detect_ssh_brute_force
+from logtriage.detection import detect_ssh_brute_force, detect_ssh_success_after_failures
 from logtriage.parsers.header import parse_log_line, regex_timestamp
 from logtriage.router import route_message
 from logtriage.summary import build_summary, print_summary
@@ -64,6 +64,11 @@ def run_pipeline(args):
         threshold=args.ssh_threshold,
         window_seconds=args.ssh_window,
     )
+    detections.extend(detect_ssh_success_after_failures(
+        events,
+        threshold=args.ssh_threshold,
+        window_seconds=args.ssh_window,
+    ))
     report = build_summary(
         events,
         lines_skipped,

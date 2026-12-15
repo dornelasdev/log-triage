@@ -114,6 +114,9 @@ uv run python triage.py -i sample-logs/ubuntu_poc.log -o json --ssh-threshold 2 
 
 Detection results always appear in the terminal summary. With `--export-summary`, the full report is also written to `outputs/summary.json`.
 
+The Ubuntu example also prints one success-after-failures alert for the
+accepted login on line 5, following the two counted failures on lines 1 and 2.
+
 ## Unparsed Events
 
 When one or more lines cannot be parsed, the tool writes them to `outputs/unparsed_events.json` and `outputs/unparsed_events.csv`.

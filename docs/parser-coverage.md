@@ -91,6 +91,22 @@ are included when linked to counted evidence in the selected alert window,
 even if the referenced line falls outside the window. The references contain
 no raw log text. Use the original, unmodified input file to resolve them.
 
+### Successful Login After Failures
+
+The `ssh_success_after_failures` rule uses `--ssh-threshold` and
+`--ssh-window` for the preceding burst. The last counted failure must be
+strictly earlier than the accepted password login and at most 300 seconds
+before it. The source IP, hostname, and account must all match. Timestamp
+ordering takes precedence over file order. Records with equal timestamps
+cannot establish which came first.
+
+Duplicate accepted records with the same timestamp, source IP, host, user,
+PID, and source port yield one alert. The JSON alert contains
+`success_timestamp`, `followup_window_seconds`, and the accepted line in
+`evidence` with zero contributed attempts. The failure count uses the
+same PAM deduplication rules on records timestamped before the login.
+The rule reports the observed sequence for review.
+
 Currently unsupported SSH examples:
 
 ```text

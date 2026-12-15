@@ -1,0 +1,6 @@
+2026-09-20T10:01:00+00:00 ubuntu-vm sshd[2202]: Accepted password for analyst from 203.0.113.10 port 61002 ssh2
+2026-09-20T10:00:10+00:00 ubuntu-vm sshd[2201]: Failed password for analyst from 203.0.113.10 port 61001 ssh2
+2026-09-20T10:00:10+00:00 ubuntu-vm sshd[2201]: PAM 2 more authentication failures; logname= uid=0 euid=0 tty=ssh ruser= rhost=203.0.113.10 user=analyst
+2026-09-20T10:00:00+00:00 ubuntu-vm sshd[2201]: Failed password for analyst from 203.0.113.10 port 61001 ssh2
+2026-09-20T10:01:00+00:00 ubuntu-vm sshd[2202]: Accepted password for analyst from 203.0.113.10 port 61002 ssh2
+2026-09-20T10:01:10+00:00 ubuntu-vm sshd[2203]: Accepted password for guest from 203.0.113.10 port 61003 ssh2

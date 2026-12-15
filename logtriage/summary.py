@@ -55,10 +55,23 @@ def print_summary(report):
         print(f"- {event_type}: {count}")
 
     print(f"\n{BOLD}{YELLOW}Detections:{RESET}")
-    print(f"SSH brute-force alerts: {len(report['detections'])}")
-    for detection in report["detections"]:
+    brute_force_alerts = [
+        detection for detection in report["detections"] if detection["rule"] == "ssh_brute_force"
+    ]
+    success_alerts = [
+        detection for detection in report["detections"]
+        if detection["rule"] == "ssh_success_after_failures"
+    ]
+    print(f"SSH brute-force alerts: {len(brute_force_alerts)}")
+    for detection in brute_force_alerts:
         print(
             f"- {detection['source_ip']}: "
             f"{detection['failed_attempts']} failures in "
             f"{detection['window_seconds']} seconds"
+        )
+    print(f"SSH success-after-failures alerts: {len(success_alerts)}")
+    for detection in success_alerts:
+        print(
+            f"- {detection['source_ip']}: accepted login at "
+            f"{detection['success_timestamp']} after {detection['failed_attempts']} failures"
         )

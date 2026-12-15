@@ -1,3 +1,4 @@
+from bisect import bisect_left
 from collections import defaultdict
 from datetime import datetime, timedelta
 import ipaddress
@@ -5,6 +6,7 @@ import ipaddress
 
 EXPLICIT_FAILURE = "Failed"
 PAM_AGGREGATE_FAILURE = "pam_authentication_failure_aggregate"
+SSH_SUCCESS_FOLLOWUP_SECONDS = 300
 
 
 def _event_context(event):
@@ -16,6 +18,18 @@ def _event_context(event):
 
 def _same_time_window(first, second, window):
     return abs(first - second) <= window
+
+
+def _ssh_source_and_time(event):
+    source_ip = event.get("source_ip")
+    timestamp = event.get("iso_timestamp")
+    if not source_ip or not timestamp:
+        return None
+
+    try:
+        return str(ipaddress.ip_address(source_ip)), datetime.fromisoformat(timestamp)
+    except (TypeError, ValueError):
+        return None
 
 
 def _deduplicate_aggregate_sessions(aggregates, window):
@@ -63,16 +77,10 @@ def _failure_evidence(events, window):
         if event_type not in {EXPLICIT_FAILURE, PAM_AGGREGATE_FAILURE}:
             continue
 
-        source_ip = event.get("source_ip")
-        timestamp = event.get("iso_timestamp")
-        if not source_ip or not timestamp:
+        source_and_time = _ssh_source_and_time(event)
+        if source_and_time is None:
             continue
-
-        try:
-            normalized_ip = str(ipaddress.ip_address(source_ip))
-            parsed_timestamp = datetime.fromisoformat(timestamp)
-        except (TypeError, ValueError):
-            continue
+        normalized_ip, parsed_timestamp = source_and_time
 
         if event_type == EXPLICIT_FAILURE:
             explicit_by_ip[normalized_ip].append((parsed_timestamp, event, 1))
@@ -176,65 +184,146 @@ def _source_line_evidence(detected_events, corroboration):
     return [evidence[line_number] for line_number in sorted(evidence)]
 
 
-def detect_ssh_brute_force(events, threshold, window_seconds):
-    """Return one alert per source IP using its strongest qualifying time window."""
+def _detection_window(threshold, window_seconds):
     if threshold <= 0 or window_seconds <= 0:
         raise ValueError("threshold and window_seconds must be positive")
+    return timedelta(seconds=window_seconds)
 
-    window = timedelta(seconds=window_seconds)
+
+def _strongest_failure_window(attempts, window, earliest_end=None):
+    attempts.sort(key=lambda item: item[0])
+    left = 0
+    current_count = 0
+    best_count = 0
+    best_start = 0
+    best_stop = 0
+
+    for right, (current_time, _, count, _) in enumerate(attempts):
+        current_count += count
+        while current_time - attempts[left][0] > window:
+            current_count -= attempts[left][2]
+            left += 1
+
+        if earliest_end is not None and current_time < earliest_end:
+            continue
+        if current_count > best_count:
+            best_count = current_count
+            best_start = left
+            best_stop = right + 1
+
+    return attempts[best_start:best_stop], best_count
+
+
+def _failure_alert(rule, source_ip, detected_events, corroboration, threshold, window_seconds):
+    evidence_counts = defaultdict(int)
+    for _, _, count, evidence_type in detected_events:
+        evidence_counts[evidence_type] += count
+
+    return {
+        "rule": rule,
+        "severity": "medium",
+        "source_ip": source_ip,
+        "failed_attempts": sum(evidence_counts.values()),
+        "threshold": threshold,
+        "window_seconds": window_seconds,
+        "first_seen": detected_events[0][0].isoformat(),
+        "last_seen": detected_events[-1][0].isoformat(),
+        "usernames": sorted({
+            event["username"] for _, event, _, _ in detected_events if event.get("username")
+        }),
+        "target_hosts": sorted({
+            event["hostname"] for _, event, _, _ in detected_events if event.get("hostname")
+        }),
+        "evidence_counts": dict(sorted(evidence_counts.items())),
+        "evidence": _source_line_evidence(detected_events, corroboration),
+    }
+
+
+def detect_ssh_brute_force(events, threshold, window_seconds):
+    """Return one alert per source IP using its strongest qualifying time window."""
+    window = _detection_window(threshold, window_seconds)
     attempts_by_ip, corroboration_by_ip = _failure_evidence(events, window)
     alerts = []
 
-    for source_ip, attempts in attempts_by_ip.items():
-        attempts.sort(key=lambda item: item[0])
-        left = 0
-        current_count = 0
-        best_count = 0
-        best_start = 0
-        best_end = -1
+    for source_ip in sorted(attempts_by_ip):
+        detected_events, count = _strongest_failure_window(attempts_by_ip[source_ip], window)
+        if count >= threshold:
+            alerts.append(_failure_alert(
+                "ssh_brute_force", source_ip, detected_events, corroboration_by_ip[source_ip],
+                threshold, window_seconds,
+            ))
 
-        for right, (current_time, _, count, _) in enumerate(attempts):
-            current_count += count
-            while current_time - attempts[left][0] > window:
-                current_count -= attempts[left][2]
-                left += 1
+    return alerts
 
-            if current_count > best_count:
-                best_count = current_count
-                best_start = left
-                best_end = right
 
-        if best_count < threshold:
+def detect_ssh_success_after_failures(events, threshold, window_seconds):
+    """Correlate accepted logins with a preceding failure window in the same context."""
+    window = _detection_window(threshold, window_seconds)
+    followup = timedelta(seconds=SSH_SUCCESS_FOLLOWUP_SECONDS)
+    failures = defaultdict(list)
+    successes = {}
+
+    for event in events:
+        event_type = event.get("event_type")
+        if event.get("service") != "sshd" or event_type not in {
+            EXPLICIT_FAILURE, PAM_AGGREGATE_FAILURE, "Accepted",
+        }:
+            continue
+        hostname, username = _event_context(event)
+        if not hostname or not username:
+            continue
+        source_and_time = _ssh_source_and_time(event)
+        if source_and_time is None:
+            continue
+        source_ip, timestamp = source_and_time
+        context = (source_ip, hostname, username)
+
+        if event_type == "Accepted":
+            key = (timestamp, context, event.get("pid"), event.get("source_port"))
+            successes.setdefault(key, event)
+        else:
+            failures[context].append((timestamp, event))
+
+    for records in failures.values():
+        records.sort(key=lambda record: record[0])
+
+    alerts = []
+    for key in sorted(successes, key=lambda key: key[:2]):
+        success_time, context, _, _ = key
+        source_ip = context[0]
+        records = failures.get(context)
+        if not records:
             continue
 
-        detected_events = attempts[best_start:best_end + 1]
-        usernames = sorted({
-            event.get("username")
-            for _, event, _, _ in detected_events
-            if event.get("username")
-        })
-        target_hosts = sorted({
-            event.get("hostname")
-            for _, event, _, _ in detected_events
-            if event.get("hostname")
-        })
-        evidence_counts = defaultdict(int)
-        for _, _, count, evidence_type in detected_events:
-            evidence_counts[evidence_type] += count
+        earliest_end = success_time - followup
+        stop = bisect_left(records, success_time, key=lambda record: record[0])
+        if not stop or records[stop - 1][0] < earliest_end:
+            continue
 
-        alerts.append({
-            "rule": "ssh_brute_force",
-            "severity": "medium",
-            "source_ip": source_ip,
-            "failed_attempts": best_count,
-            "threshold": threshold,
-            "window_seconds": window_seconds,
-            "first_seen": detected_events[0][0].isoformat(),
-            "last_seen": detected_events[-1][0].isoformat(),
-            "usernames": usernames,
-            "target_hosts": target_hosts,
-            "evidence_counts": dict(sorted(evidence_counts.items())),
-            "evidence": _source_line_evidence(detected_events, corroboration_by_ip[source_ip]),
-        })
+        # Reconcile the causal prefix so later records cannot change the alert's count.
+        attempts, corroboration = _failure_evidence(
+            (event for _, event in records[:stop]), window,
+        )
+        detected_events, count = _strongest_failure_window(
+            attempts.get(source_ip, []), window, earliest_end=earliest_end,
+        )
+        if count < threshold:
+            continue
 
-    return sorted(alerts, key=lambda alert: alert["source_ip"])
+        alert = _failure_alert(
+            "ssh_success_after_failures", source_ip, detected_events,
+            corroboration[source_ip], threshold, window_seconds,
+        )
+        success = successes[key]
+        alert["followup_window_seconds"] = SSH_SUCCESS_FOLLOWUP_SECONDS
+        alert["success_timestamp"] = success_time.isoformat()
+        if (line_number := success.get("line_number")) is not None:
+            alert["evidence"].append({
+                "line_number": line_number,
+                "event_type": "Accepted",
+                "contributed_attempts": 0,
+            })
+            alert["evidence"].sort(key=lambda ref: ref["line_number"])
+        alerts.append(alert)
+
+    return alerts

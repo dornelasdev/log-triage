@@ -175,3 +175,38 @@ def test_cli_exports_preauth_disconnects_as_context(tmp_path, include_failures):
         ] == [(4, 1), (5, 1), (6, 0)]
     else:
         assert report["detections"] == []
+
+
+def test_cli_correlates_accepted_login_with_deduplicated_failure_evidence(tmp_path):
+    fixture = PROJECT_ROOT / "tests" / "fixtures" / "ssh_success_after_failures.log"
+    result = subprocess.run(
+        [
+            sys.executable, str(PROJECT_ROOT / "triage.py"),
+            "-i", str(fixture), "-o", "json", "--ssh-threshold", "2",
+            "--ssh-window", "60", "--export-summary",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+
+    report = json.loads((tmp_path / "outputs" / "summary.json").read_text())
+    assert report["totals"] == {"events_parsed": 6, "lines_skipped": 0}
+    brute_force, success = report["detections"]
+    assert brute_force["rule"] == "ssh_brute_force"
+    assert success["rule"] == "ssh_success_after_failures"
+    assert brute_force["failed_attempts"] == success["failed_attempts"] == 2
+    assert success["evidence_counts"] == {"explicit": 2}
+    assert success["target_hosts"] == ["ubuntu-vm"]
+    assert success["usernames"] == ["analyst"]
+    assert success["success_timestamp"] == "2026-09-20T10:01:00+00:00"
+    assert [
+        (ref["line_number"], ref["event_type"], ref["contributed_attempts"])
+        for ref in success["evidence"]
+    ] == [
+        (1, "Accepted", 0), (2, "Failed", 1),
+        (3, "pam_authentication_failure_aggregate", 0), (4, "Failed", 1),
+    ]
+    assert "SSH brute-force alerts: 1" in result.stdout
+    assert "SSH success-after-failures alerts: 1" in result.stdout

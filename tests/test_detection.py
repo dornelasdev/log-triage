@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from logtriage.detection import detect_ssh_brute_force
+from logtriage.detection import detect_ssh_brute_force, detect_ssh_success_after_failures
 from logtriage.parsers.header import parse_log_line
 from logtriage.parsers.ssh import parse_message_ssh
 
@@ -226,3 +226,63 @@ def test_nearby_pidless_aggregates_keep_distinct_source_ips():
         ("203.0.113.10", 2),
         ("203.0.113.11", 3),
     ]
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"hostname": "other-vm"},
+        {"username": "guest"},
+        {"source_ip": "203.0.113.11"},
+        {"iso_timestamp": "2026-09-20T10:00:10+00:00"},
+        {"iso_timestamp": "2026-09-20T10:05:11+00:00"},
+    ],
+    ids=["other-host", "other-account", "other-source", "same-second", "too-late"],
+)
+def test_success_requires_prior_qualifying_failures_in_the_same_context(overrides):
+    events = [
+        ssh_event("2026-09-20T10:00:00+00:00"),
+        ssh_event("2026-09-20T10:00:10+00:00"),
+        {**ssh_event("2026-09-20T10:01:00+00:00", event_type="Accepted"), **overrides},
+    ]
+
+    assert detect_ssh_success_after_failures(events, threshold=2, window_seconds=60) == []
+
+
+def test_success_does_not_pool_failures_from_other_accounts():
+    events = [
+        ssh_event("2026-09-20T10:00:00+00:00"),
+        {**ssh_event("2026-09-20T10:00:10+00:00"), "username": "guest"},
+        ssh_event("2026-09-20T10:00:20+00:00", event_type="Accepted"),
+    ]
+
+    assert detect_ssh_success_after_failures(events, threshold=2, window_seconds=60) == []
+
+
+def test_success_uses_recent_window_at_followup_boundary():
+    events = [
+        pam_aggregate_event("2026-09-20T09:00:00+00:00", 5),
+        ssh_event("2026-09-20T10:00:00+00:00"),
+        ssh_event("2026-09-20T10:00:10+00:00"),
+        ssh_event("2026-09-20T10:05:10+00:00", event_type="Accepted"),
+    ]
+
+    alert, = detect_ssh_success_after_failures(events, threshold=2, window_seconds=60)
+
+    assert alert["failed_attempts"] == 2
+    assert alert["last_seen"] == "2026-09-20T10:00:10+00:00"
+
+
+def test_success_excludes_later_pam_evidence_from_same_session():
+    events = [
+        {**pam_aggregate_event("2026-09-20T10:00:30+00:00", 5, pid="2401"), "line_number": 1},
+        {**ssh_event("2026-09-20T10:00:20+00:00", event_type="Accepted"), "line_number": 2},
+        {**pam_aggregate_event("2026-09-20T10:00:10+00:00", 2, pid="2401"), "line_number": 3},
+    ]
+
+    alert, = detect_ssh_success_after_failures(events, threshold=2, window_seconds=60)
+
+    assert alert["evidence_counts"] == {"pam_aggregate_inferred": 2}
+    assert [
+        (ref["line_number"], ref["contributed_attempts"]) for ref in alert["evidence"]
+    ] == [(2, 0), (3, 2)]

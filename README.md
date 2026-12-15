@@ -47,6 +47,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
   - reconciles PID-backed PAM aggregates with explicit failures to avoid double-counting.
   - defaults to 5 failures within 60 seconds.
   - supports configurable thresholds and time windows.
+- Flags an observed SSH password login within five minutes of a qualifying failure burst for the same host, account, and source IP.
 - Optional `summary.json` export with parsing totals, event breakdowns, detection settings, and source-line references for alerts.
 
 
@@ -71,7 +72,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
 - `logtriage/summary.py`
   Summary report construction and terminal output.
 - `logtriage/detection.py`
-  Rule-based SSH brute-force detection.
+  SSH brute-force detection and successful-login correlation.
 - `logtriage/parsers/header.py`
   Header parsing + timestamp normalization.
 - `logtriage/parsers/ssh.py`

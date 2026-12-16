@@ -1,0 +1,16 @@
+{
+    "sources": [
+        {
+            "id": "tokyo",
+            "path": "legacy.log",
+            "year": 2024,
+            "timezone": "Asia/Tokyo"
+        },
+        {
+            "id": "utc",
+            "path": "iso.log",
+            "year": 2023,
+            "timezone": "UTC"
+        }
+    ]
+}

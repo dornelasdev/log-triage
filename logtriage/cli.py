@@ -48,11 +48,17 @@ def get_args():
         help="Filter logs by service type",
     )
 
-    parser.add_argument(
+    inputs = parser.add_mutually_exclusive_group()
+    inputs.add_argument(
         "-i", "--input",
         default=DEFAULT_INPUT_FILE,
         type=Path,
         help="Path to the log file to parse",
+    )
+    inputs.add_argument(
+        "--case-manifest",
+        type=Path,
+        help="Read a local JSON manifest and print parse coverage per source",
     )
 
     parser.add_argument(
@@ -78,19 +84,33 @@ def get_args():
     parser.add_argument(
         "--ssh-threshold",
         type=positive_int,
-        default=DEFAULT_SSH_THRESHOLD,
         help=f"Failed SSH attempts required for detection (default: {DEFAULT_SSH_THRESHOLD})",
     )
 
     parser.add_argument(
         "--ssh-window",
         type=positive_int,
-        default=DEFAULT_SSH_WINDOW_SECONDS,
         metavar="SECONDS",
         help=f"SSH detection window in seconds (default: {DEFAULT_SSH_WINDOW_SECONDS})",
     )
 
-    return parser.parse_args()
+    args = parser.parse_args()
+    if args.case_manifest is not None:
+        single_file_options = {
+            "--output": args.output,
+            "--source-year": args.source_year,
+            "--source-timezone": args.source_timezone,
+            "--export-summary": args.export_summary,
+            "--ssh-threshold": args.ssh_threshold,
+            "--ssh-window": args.ssh_window,
+        }
+        incompatible = [flag for flag, value in single_file_options.items() if value]
+        if incompatible:
+            parser.error(f"--case-manifest cannot be combined with {', '.join(incompatible)}")
+
+    args.ssh_threshold = args.ssh_threshold or DEFAULT_SSH_THRESHOLD
+    args.ssh_window = args.ssh_window or DEFAULT_SSH_WINDOW_SECONDS
+    return args
 
 
 def get_output(args):

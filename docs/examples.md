@@ -64,6 +64,44 @@ In the fixture, the tool interprets `Jan  1 01:00:00` as
 `2024-01-01T01:00:00+09:00`. The ISO entry keeps
 `2023-12-31T16:00:00+00:00`, which is the same instant.
 
+## Case Manifest Coverage
+
+Create a UTF-8 JSON manifest next to the saved logs or in a directory above them.
+
+```json
+{
+  "sources": [
+    {"id": "tokyo", "path": "legacy.log", "year": 2024, "timezone": "Asia/Tokyo"},
+    {"id": "utc", "path": "iso.log", "year": 2023, "timezone": "UTC"}
+  ]
+}
+```
+
+Source IDs are unique and case-sensitive. Use 1 to 64 ASCII letters, digits,
+hyphens, or underscores, starting with a letter or digit. Paths use forward
+slashes and must name existing regular files inside the manifest directory.
+Absolute paths, parent traversal, and symlinks resolving outside that directory
+are rejected.
+
+The optional `year` is an integer from 1 to 9999, and `timezone` is an IANA
+name. Defaults are the current local year and `Europe/Lisbon`. ISO timestamps
+retain their explicit offsets.
+
+```bash
+uv run --locked --offline python triage.py --case-manifest tests/fixtures/case_coverage/manifest.json
+```
+
+```text
+Case parse coverage (all):
+- tokyo: 1 parsed, 1 skipped
+- utc: 1 parsed, 0 skipped
+```
+
+The two records describe the same instant. Totals follow manifest order.
+Blank lines are ignored, and lines excluded by an optional `-t` filter count
+as skipped. Case mode prints coverage only. Use `-i` separately for alerts
+and JSON/CSV exports.
+
 ## Service Filtering
 
 Parse only SSH events:

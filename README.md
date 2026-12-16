@@ -49,6 +49,7 @@ It reads Linux-style auth logs, parses supported services, and exports normalize
   - supports configurable thresholds and time windows.
 - Flags an observed SSH password login within five minutes of a qualifying failure burst for the same host, account, and source IP.
 - Optional `summary.json` export with parsing totals, event breakdowns, detection settings, and source-line references for alerts.
+- Opt-in case manifest for checking parse coverage across multiple saved logs with per-source timestamp settings.
 
 
 ## Project Structure
@@ -140,6 +141,16 @@ For runnable examples, see [docs/examples.md](docs/examples.md).
 For supported and unsupported parser patterns, see [docs/parser-coverage.md](docs/parser-coverage.md).
 For manual validation notes, see [docs/test-runs.md](docs/test-runs.md).
 For release highlights and output compatibility notes, see [CHANGELOG.md](CHANGELOG.md).
+
+### Case Coverage
+
+Use a case manifest to print separate parsed and skipped totals for saved logs:
+
+```bash
+uv run --locked --offline python triage.py --case-manifest tests/fixtures/case_coverage/manifest.json
+```
+
+Case mode reports coverage in the terminal. The single-file workflow remains available for detection and exports. See the [manifest format](docs/examples.md#case-manifest-coverage).
 
 ## Testing
 

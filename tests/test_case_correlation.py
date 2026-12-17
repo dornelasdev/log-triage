@@ -10,11 +10,12 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "case_correlation"
 
 
-def correlate(cwd, manifest, threshold=2):
+def correlate(cwd, manifest, threshold=2, *, timeline=False):
+    flag = "--case-timeline" if timeline else "--case-correlate"
     result = subprocess.run(
         [
             sys.executable, str(ROOT / "triage.py"), "--case-manifest", str(manifest),
-            "--case-correlate", "--ssh-threshold", str(threshold),
+            flag, "--ssh-threshold", str(threshold),
         ],
         cwd=cwd,
         capture_output=True,
@@ -138,3 +139,58 @@ def test_case_cli_surfaces_cross_source_pam_overlap(tmp_path):
     assert alert["failed_attempts"] == 3
     assert alert["overlap_uncertain"] is True
     assert [ref["contributed_attempts"] for ref in alert["evidence"]] == [1, 2]
+
+
+def test_case_cli_timeline_adds_utc_context_without_changing_correlation(tmp_path):
+    manifest = FIXTURE / "timeline.json"
+    stdout = correlate(tmp_path, manifest, timeline=True)
+    assert stdout == correlate(tmp_path, manifest, timeline=True)
+    assert not (tmp_path / "outputs").exists()
+    assert all(text not in stdout for text in ("Failed password", "COMMAND=", "/usr/bin/"))
+
+    report = json.loads(stdout)
+    timeline, = report.pop("timeline")
+    assert report == json.loads(correlate(tmp_path, manifest))
+    assert timeline["finding_index"] == 1
+    alert, = report["correlation"]["detections"]
+    assert alert["failed_attempts"] == 2
+    entries = timeline["entries"]
+    assert [
+        (row["timestamp_utc"], row["source_id"], row["line_number"], row["role"])
+        for row in entries
+    ] == [
+        ("2026-09-20T10:00:00+00:00", "auth", 1, "counted_failure"),
+        ("2026-09-20T10:00:00+00:00", "mirror", 1, "duplicate"),
+        ("2026-09-20T10:00:10+00:00", "activity", 1, "context"),
+        ("2026-09-20T10:00:10+00:00", "auth", 2, "counted_failure"),
+        ("2026-09-20T10:00:10+00:00", "mirror", 2, "duplicate"),
+        ("2026-09-20T10:00:20+00:00", "journal", 1, "accepted_login"),
+        ("2026-09-20T10:01:20+00:00", "activity", 4, "context"),
+    ]
+    assert entries[1]["duplicate_of"] == {"source_id": "auth", "line_number": 1}
+    assert entries[1]["contributed_attempts"] == 0
+    assert all("contributed_attempts" not in row for row in entries if row["role"] == "context")
+    assert json.loads(correlate(tmp_path, manifest, threshold=3, timeline=True))["timeline"] == []
+
+
+def test_case_cli_timeline_retains_possible_overlap_label(tmp_path):
+    manifest = write_case(tmp_path, {"auth": failure(0), "journal": "\n" + failure(0)})
+    report = json.loads(correlate(tmp_path, manifest, timeline=True))
+
+    alert, = report["correlation"]["detections"]
+    assert alert["overlap_uncertain"] is True
+    timeline, = report["timeline"]
+    assert [
+        (row["source_id"], row["line_number"], row["role"], row["contributed_attempts"])
+        for row in timeline["entries"]
+    ] == [("auth", 1, "possible_overlap", 1), ("journal", 2, "possible_overlap", 1)]
+
+
+def test_case_cli_timeline_requires_manifest(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "triage.py"), "--case-timeline"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+
+    assert result.returncode == 2
+    assert "--case-timeline requires --case-manifest" in result.stderr

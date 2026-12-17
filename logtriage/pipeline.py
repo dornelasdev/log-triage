@@ -4,6 +4,7 @@ from io import StringIO
 
 from logtriage.case_correlation import correlate_case_sources
 from logtriage.case_manifest import load_case_manifest
+from logtriage.case_timeline import build_case_timeline
 from logtriage.cli import get_output
 from logtriage.config import (
     DEFAULT_SOURCE_TIMEZONE,
@@ -109,7 +110,9 @@ def _source_evidence(source, data, selected_type):
     return report, events
 
 
-def run_case_coverage(manifest_path, selected_type, *, evidence=False, correlation=None):
+def run_case_coverage(
+    manifest_path, selected_type, *, evidence=False, correlation=None, timeline=False,
+):
     try:
         sources = load_case_manifest(manifest_path)
     except (OSError, ValueError) as error:
@@ -134,7 +137,7 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False, correlati
                 if correlation is not None:
                     case_events.extend(
                         {**event, "source_id": source.source_id}
-                        for event in events if event["service"] == "sshd"
+                        for event in events if timeline or event["service"] == "sshd"
                     )
                 continue
 
@@ -150,6 +153,8 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False, correlati
         if correlation is not None:
             digests = {source["source_id"]: source["sha256"] for source in reports}
             report["correlation"] = correlate_case_sources(case_events, digests, *correlation)
+            if timeline:
+                report["timeline"] = build_case_timeline(case_events, digests, report["correlation"])
         print(json.dumps(report, indent=2))
         return
 
@@ -160,10 +165,12 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False, correlati
 
 def run_pipeline(args):
     if args.case_manifest is not None:
-        correlation = (args.ssh_threshold, args.ssh_window) if args.case_correlate else None
+        correlate = args.case_correlate or args.case_timeline
+        correlation = (args.ssh_threshold, args.ssh_window) if correlate else None
         run_case_coverage(
             args.case_manifest, args.type,
-            evidence=args.case_evidence or args.case_correlate, correlation=correlation,
+            evidence=args.case_evidence or correlate, correlation=correlation,
+            timeline=args.case_timeline,
         )
         return
 

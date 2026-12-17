@@ -1,0 +1,9 @@
+{
+  "sources": [
+    {"id": "auth", "path": "failures.log", "year": 2026, "timezone": "Asia/Tokyo"},
+    {"id": "mirror", "path": "failures.log", "year": 2026, "timezone": "Asia/Tokyo"},
+    {"id": "journal", "path": "logins.log"},
+    {"id": "activity", "path": "activity.log"},
+    {"id": "activity_copy", "path": "activity.log"}
+  ]
+}

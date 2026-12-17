@@ -147,6 +147,37 @@ across different snapshots are listed under `possible_overlap`. Their counts
 remain separate, and affected alerts set `overlap_uncertain`. Review those
 findings because partially overlapping exports can inflate their counts.
 
+### Review a Case Timeline
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/timeline.json \
+  --case-timeline --ssh-threshold 2
+```
+
+`--case-timeline` includes the correlation report and adds a `timeline`
+section. Each `finding_index` is the one-based position in
+`correlation.detections`. Entries are sorted by UTC instant, then by source
+ID and physical line number. They contain references and event types with
+no raw log text or command contents.
+
+The timeline labels counted failures, the accepted login, corroborating
+records, duplicates, and possible overlaps. Attempt counts come from the
+finding. Duplicates retain their original reference and receive zero credit.
+Possible overlaps retain their uncertainty label even when the correlation
+rule counted them.
+
+Nearby sudo and cron activity is labeled `context`. It must match the
+finding's host and account and fall from 60 seconds before the first counted
+failure through 60 seconds after the last counted failure or observed login,
+inclusive. Repeated copies of the same context line use the first source in
+manifest order. Copies with conflicting timestamps are omitted. Use the
+default `-t all` for context across services.
+
+In the fixture, `activity:1` is a same-account sudo event and `activity:4`
+is a cron event at the time boundary. Both are context. The finding still
+counts two failures.
+
 ## Service Filtering
 
 Parse only SSH events:

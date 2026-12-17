@@ -1,0 +1,5 @@
+2026-09-20T11:00:10+01:00 case-vm sudo[2701]: analyst : TTY=pts/0 ; PWD=/home/analyst ; USER=root ; COMMAND=/usr/bin/id
+2026-09-20T10:00:30+00:00 other-vm sudo[2702]: analyst : TTY=pts/0 ; PWD=/home/analyst ; USER=root ; COMMAND=/usr/bin/id
+2026-09-20T10:00:40+00:00 case-vm CRON[2703]: (guest) CMD (/usr/bin/true)
+2026-09-20T10:01:20+00:00 case-vm CRON[2704]: (analyst) CMD (/usr/bin/true)
+2026-09-20T10:01:21+00:00 case-vm CRON[2705]: (analyst) CMD (/usr/bin/true)

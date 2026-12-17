@@ -2,6 +2,7 @@ import json
 from hashlib import sha256
 from io import StringIO
 
+from logtriage.case_correlation import correlate_case_sources
 from logtriage.case_manifest import load_case_manifest
 from logtriage.cli import get_output
 from logtriage.config import (
@@ -89,7 +90,7 @@ def _source_evidence(source, data, selected_type):
         for reference in detection["evidence"]:
             reference["source_id"] = source.source_id
 
-    return {
+    report = {
         "source_id": source.source_id,
         "sha256": sha256(data).hexdigest(),
         "totals": {"events_parsed": len(events), "lines_skipped": len(unparsed)},
@@ -105,9 +106,10 @@ def _source_evidence(source, data, selected_type):
         ],
         "detections": detections,
     }
+    return report, events
 
 
-def run_case_coverage(manifest_path, selected_type, *, evidence=False):
+def run_case_coverage(manifest_path, selected_type, *, evidence=False, correlation=None):
     try:
         sources = load_case_manifest(manifest_path)
     except (OSError, ValueError) as error:
@@ -115,6 +117,7 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False):
 
     totals = []
     reports = []
+    case_events = []
     remaining = MAX_EVIDENCE_CASE_BYTES
     for source in sources:
         try:
@@ -126,7 +129,13 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False):
                 if len(data) > limit:
                     raise ValueError(f"source exceeds the case evidence byte limit ({limit} bytes)")
                 remaining -= len(data)
-                reports.append(_source_evidence(source, data, selected_type))
+                report, events = _source_evidence(source, data, selected_type)
+                reports.append(report)
+                if correlation is not None:
+                    case_events.extend(
+                        {**event, "source_id": source.source_id}
+                        for event in events if event["service"] == "sshd"
+                    )
                 continue
 
             events, unparsed = parse_input(
@@ -137,7 +146,11 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False):
         totals.append((source.source_id, len(events), len(unparsed)))
 
     if evidence:
-        print(json.dumps({"service_filter": selected_type, "sources": reports}, indent=2))
+        report = {"service_filter": selected_type, "sources": reports}
+        if correlation is not None:
+            digests = {source["source_id"]: source["sha256"] for source in reports}
+            report["correlation"] = correlate_case_sources(case_events, digests, *correlation)
+        print(json.dumps(report, indent=2))
         return
 
     print(f"Case parse coverage ({selected_type}):")
@@ -147,7 +160,11 @@ def run_case_coverage(manifest_path, selected_type, *, evidence=False):
 
 def run_pipeline(args):
     if args.case_manifest is not None:
-        run_case_coverage(args.case_manifest, args.type, evidence=args.case_evidence)
+        correlation = (args.ssh_threshold, args.ssh_window) if args.case_correlate else None
+        run_case_coverage(
+            args.case_manifest, args.type,
+            evidence=args.case_evidence or args.case_correlate, correlation=correlation,
+        )
         return
 
     write_json, write_csv = get_output(args)

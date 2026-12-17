@@ -65,6 +65,11 @@ def get_args():
         action="store_true",
         help="Print source hashes, line references, and per-source findings as JSON",
     )
+    parser.add_argument(
+        "--case-correlate",
+        action="store_true",
+        help="Print case evidence JSON with SSH findings across saved sources",
+    )
 
     parser.add_argument(
         "--source-year",
@@ -102,15 +107,18 @@ def get_args():
     args = parser.parse_args()
     if args.case_evidence and args.case_manifest is None:
         parser.error("--case-evidence requires --case-manifest")
+    if args.case_correlate and args.case_manifest is None:
+        parser.error("--case-correlate requires --case-manifest")
     if args.case_manifest is not None:
         single_file_options = {
             "--output": args.output,
             "--source-year": args.source_year,
             "--source-timezone": args.source_timezone,
             "--export-summary": args.export_summary,
-            "--ssh-threshold": args.ssh_threshold,
-            "--ssh-window": args.ssh_window,
         }
+        if not args.case_correlate:
+            single_file_options["--ssh-threshold"] = args.ssh_threshold
+            single_file_options["--ssh-window"] = args.ssh_window
         incompatible = [flag for flag, value in single_file_options.items() if value]
         if incompatible:
             parser.error(f"--case-manifest cannot be combined with {', '.join(incompatible)}")

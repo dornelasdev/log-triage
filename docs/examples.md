@@ -119,6 +119,34 @@ each source. The JSON omits raw log lines and does not create output files.
 Evidence mode reads UTF-8 logs up to 8 MiB per source and 32 MiB per case.
 Use `-i` for the existing single-file JSON and CSV exports.
 
+### Correlate Saved Case Sources
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/manifest.json \
+  --case-correlate --ssh-threshold 2
+```
+
+The `correlation` section contains one success-after-failures finding in this
+fixture. The legacy Tokyo-time failures and ISO login match by hostname, account,
+normalized IP, and timestamp. The two failure lines under `mirror` cite their
+`duplicate_of` references and contribute zero attempts.
+
+Case correlation uses `--ssh-threshold` and `--ssh-window` for failure bursts
+within the same host, account, and source IP. A follow-up login must occur
+strictly after its qualifying burst and within five minutes. Each case finding
+must use contributing failures from different sources or a login from a
+different source than at least one counted failure. The original per-source
+findings remain in `sources` with their existing defaults.
+
+Copies are confirmed by matching full-file SHA-256 and line number. The first
+copy in manifest order supplies the counted record. Copies normalized to
+conflicting timestamps are listed under `conflicting_timestamps` and excluded
+from case correlation. Similar password records or nearby PAM failure evidence
+across different snapshots are listed under `possible_overlap`. Their counts
+remain separate, and affected alerts set `overlap_uncertain`. Review those
+findings because partially overlapping exports can inflate their counts.
+
 ## Service Filtering
 
 Parse only SSH events:

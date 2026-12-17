@@ -150,7 +150,7 @@ Use a case manifest to print separate parsed and skipped totals for saved logs:
 uv run --locked --offline python triage.py --case-manifest tests/fixtures/case_coverage/manifest.json
 ```
 
-Add `--case-evidence` to print JSON with source SHA-256 digests, line references, and findings evaluated independently for each source. See the [manifest format and evidence example](docs/examples.md#case-manifest-coverage).
+Add `--case-evidence` for JSON with source digests, line references, and per-source findings. Use `--case-correlate` to include cross-source SSH findings and overlap warnings. See the [manifest format and evidence example](docs/examples.md#case-manifest-coverage).
 
 ## Testing
 

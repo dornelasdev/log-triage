@@ -2,12 +2,14 @@ import json
 import subprocess
 import sys
 from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 
 import pytest
 
 from logtriage.case_manifest import load_case_manifest
 from logtriage.pipeline import parse_input
+from triage import main
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -54,6 +56,109 @@ def test_case_cli_reports_coverage_in_manifest_order_from_another_directory(tmp_
     assert not (tmp_path / "outputs").exists()
 
 
+def test_case_evidence_uses_original_line_numbers_and_keeps_findings_per_source(tmp_path):
+    failure = (
+        "2026-09-20T10:00:{second:02d}+00:00 case-vm sshd[2501]: "
+        "Failed password for analyst from 203.0.113.10 port 61001 ssh2"
+    )
+    login = (
+        "2026-09-20T10:00:20+00:00 case-vm sshd[2502]: "
+        "Accepted password for analyst from 203.0.113.10 port 61002 ssh2"
+    )
+    auth = "\r\n".join([
+        failure.format(second=0), "", "unparsed private fixture text",
+        *(failure.format(second=second) for second in range(1, 5)),
+        login,
+    ]).encode("utf-8")
+    journal = (failure.format(second=0) + "\n" + login + "\n").encode("utf-8")
+    (tmp_path / "auth.log").write_bytes(auth)
+    (tmp_path / "journal.log").write_bytes(journal)
+    manifest = write_manifest(tmp_path, {
+        "sources": [{"id": name, "path": f"{name}.log"} for name in ("auth", "journal")],
+    })
+
+    result = run_case_cli(tmp_path, manifest, "--case-evidence")
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == run_case_cli(tmp_path, manifest, "--case-evidence").stdout
+    for raw_text in ("Failed password", "Accepted password", "unparsed private fixture text"):
+        assert raw_text not in result.stdout
+    assert not (tmp_path / "outputs").exists()
+    auth_report, journal_report = json.loads(result.stdout)["sources"]
+    assert auth_report["sha256"] == sha256(auth).hexdigest()
+    assert journal_report["sha256"] == sha256(journal).hexdigest()
+    assert auth_report["totals"] == {"events_parsed": 6, "lines_skipped": 1}
+    assert auth_report["parsed"][0] == {
+        "source_id": "auth", "line_number": 1, "event_type": "Failed",
+    }
+    assert journal_report["parsed"][0] == {
+        "source_id": "journal", "line_number": 1, "event_type": "Failed",
+    }
+    assert auth_report["skipped"] == [
+        {"source_id": "auth", "line_number": 3, "reason": "invalid_timestamp"},
+    ]
+    brute, success = auth_report["detections"]
+    assert (brute["rule"], success["rule"]) == ("ssh_brute_force", "ssh_success_after_failures")
+    assert brute["failed_attempts"] == success["failed_attempts"] == 5
+    expected_failures = [("auth", line_number, 1) for line_number in (1, 4, 5, 6, 7)]
+    for alert, expected in [(brute, expected_failures), (success, expected_failures + [("auth", 8, 0)])]:
+        assert [
+            (ref["source_id"], ref["line_number"], ref["contributed_attempts"])
+            for ref in alert["evidence"]
+        ] == expected
+    assert journal_report["detections"] == []
+
+
+def test_case_evidence_detects_one_byte_source_change(tmp_path):
+    path = tmp_path / "auth.log"
+    original = b"unparsed A\n"
+    changed = b"unparsed B\n"
+    path.write_bytes(original)
+    manifest = write_manifest(tmp_path, {"sources": [{"id": "auth", "path": "auth.log"}]})
+    before = run_case_cli(tmp_path, manifest, "--case-evidence")
+    path.write_bytes(changed)
+    after = run_case_cli(tmp_path, manifest, "--case-evidence")
+
+    assert before.returncode == after.returncode == 0
+    first, = json.loads(before.stdout)["sources"]
+    second, = json.loads(after.stdout)["sources"]
+    assert first["sha256"] == sha256(original).hexdigest()
+    assert second["sha256"] == sha256(changed).hexdigest()
+    assert first["sha256"] != second["sha256"]
+    assert first["skipped"] == second["skipped"]
+
+
+@pytest.mark.parametrize(
+    ("source_limit", "case_limit"),
+    [(4, 20), (10, 7)],
+    ids=["source-limit", "case-limit"],
+)
+def test_case_evidence_rejects_oversized_input_without_partial_output(
+    tmp_path, monkeypatch, capsys, source_limit, case_limit,
+):
+    (tmp_path / "first.log").write_bytes(b"abcd")
+    (tmp_path / "second.log").write_bytes(b"abcde")
+    manifest = write_manifest(tmp_path, {
+        "sources": [{"id": name, "path": f"{name}.log"} for name in ("first", "second")],
+    })
+    monkeypatch.setattr("logtriage.pipeline.MAX_EVIDENCE_SOURCE_BYTES", source_limit)
+    monkeypatch.setattr("logtriage.pipeline.MAX_EVIDENCE_CASE_BYTES", case_limit)
+    monkeypatch.setattr(sys, "argv", ["triage.py", "--case-manifest", str(manifest), "--case-evidence"])
+    with pytest.raises(SystemExit, match="case source 'second'.*byte limit"):
+        main()
+    assert capsys.readouterr().out == ""
+
+
+def test_case_evidence_requires_manifest(tmp_path):
+    result = subprocess.run(
+        [sys.executable, str(PROJECT_ROOT / "triage.py"), "--case-evidence"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+
+    assert result.returncode == 2
+    assert "--case-evidence requires --case-manifest" in result.stderr
+
+
 @pytest.mark.parametrize(
     ("field", "value", "message"),
     [
@@ -94,6 +199,12 @@ def test_rejects_source_symlink_outside_manifest_directory(tmp_path):
 
     with pytest.raises(ValueError, match="resolves outside"):
         load_case_manifest(manifest)
+
+    result = run_case_cli(tmp_path, manifest, "--case-evidence")
+
+    assert result.returncode != 0
+    assert "resolves outside" in result.stderr
+    assert result.stdout == ""
 
 
 @pytest.mark.parametrize(

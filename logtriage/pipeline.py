@@ -1,6 +1,14 @@
+import json
+from hashlib import sha256
+from io import StringIO
+
 from logtriage.case_manifest import load_case_manifest
 from logtriage.cli import get_output
-from logtriage.config import DEFAULT_SOURCE_TIMEZONE
+from logtriage.config import (
+    DEFAULT_SOURCE_TIMEZONE,
+    DEFAULT_SSH_THRESHOLD,
+    DEFAULT_SSH_WINDOW_SECONDS,
+)
 from logtriage.detection import detect_ssh_brute_force, detect_ssh_success_after_failures
 from logtriage.parsers.header import parse_log_line, regex_timestamp
 from logtriage.router import route_message
@@ -8,68 +16,129 @@ from logtriage.summary import build_summary, print_summary
 from logtriage.writers import write_outputs, write_summary
 
 
-def parse_input(input_path, selected_type, *, year=None, timezone=DEFAULT_SOURCE_TIMEZONE):
+MAX_EVIDENCE_SOURCE_BYTES = 8 * 1024 * 1024
+MAX_EVIDENCE_CASE_BYTES = 32 * 1024 * 1024
+
+
+def _parse_lines(lines, selected_type, *, year, timezone):
     unparsed_events = []
     events = []
 
-    with open(input_path, "r") as file:
-        for line_number, line in enumerate(file, start=1):
-            line = line.strip()
-            if not line:
-                continue
+    for line_number, line in enumerate(lines, start=1):
+        line = line.strip()
+        if not line:
+            continue
 
-            if not regex_timestamp.match(line):
-                unparsed_events.append({
-                    "line": line,
-                    "reason": "invalid_timestamp",
-                    "service_guess": None,
-                })
-                continue
+        if not regex_timestamp.match(line):
+            unparsed_events.append({
+                "line": line,
+                "reason": "invalid_timestamp",
+                "service_guess": None,
+                "line_number": line_number,
+            })
+            continue
 
-            parsed_header = parse_log_line(line, year=year, tz_name=timezone)
-            if parsed_header is None:
-                unparsed_events.append({
-                    "line": line,
-                    "reason": "header_no_match",
-                    "service_guess": None,
-                })
-                continue
+        parsed_header = parse_log_line(line, year=year, tz_name=timezone)
+        if parsed_header is None:
+            unparsed_events.append({
+                "line": line,
+                "reason": "header_no_match",
+                "service_guess": None,
+                "line_number": line_number,
+            })
+            continue
 
-            parsed_message, skip_reason = route_message(
-                parsed_header["service"],
-                parsed_header["message"],
-                selected_type,
-            )
+        parsed_message, skip_reason = route_message(
+            parsed_header["service"], parsed_header["message"], selected_type,
+        )
+        if parsed_message is None:
+            unparsed_events.append({
+                "line": line,
+                "reason": skip_reason,
+                "service_guess": parsed_header["service"],
+                "line_number": line_number,
+            })
+            continue
 
-            if parsed_message is None:
-                unparsed_events.append({
-                    "line": line,
-                    "reason": skip_reason,
-                    "service_guess": parsed_header["service"],
-                })
-                continue
-
-            event = {**parsed_header, **parsed_message, "line_number": line_number}
-            events.append(event)
-
+        event = {**parsed_header, **parsed_message, "line_number": line_number}
+        events.append(event)
     return events, unparsed_events
 
 
-def run_case_coverage(manifest_path, selected_type):
+def parse_input(input_path, selected_type, *, year=None, timezone=DEFAULT_SOURCE_TIMEZONE):
+    with open(input_path, "r") as file:
+        events, unparsed = _parse_lines(file, selected_type, year=year, timezone=timezone)
+    for record in unparsed:
+        del record["line_number"]
+    return events, unparsed
+
+
+def _detect_input(events, threshold, window_seconds):
+    detections = detect_ssh_brute_force(events, threshold, window_seconds)
+    detections.extend(detect_ssh_success_after_failures(events, threshold, window_seconds))
+    return detections
+
+
+def _source_evidence(source, data, selected_type):
+    with StringIO(data.decode("utf-8"), newline=None) as lines:
+        events, unparsed = _parse_lines(
+            lines, selected_type, year=source.year, timezone=source.timezone,
+        )
+    detections = _detect_input(events, DEFAULT_SSH_THRESHOLD, DEFAULT_SSH_WINDOW_SECONDS)
+    for detection in detections:
+        for reference in detection["evidence"]:
+            reference["source_id"] = source.source_id
+
+    return {
+        "source_id": source.source_id,
+        "sha256": sha256(data).hexdigest(),
+        "totals": {"events_parsed": len(events), "lines_skipped": len(unparsed)},
+        "parsed": [
+            {"source_id": source.source_id, "line_number": event["line_number"],
+             "event_type": event["event_type"]}
+            for event in events
+        ],
+        "skipped": [
+            {"source_id": source.source_id, "line_number": record["line_number"],
+             "reason": record["reason"]}
+            for record in unparsed
+        ],
+        "detections": detections,
+    }
+
+
+def run_case_coverage(manifest_path, selected_type, *, evidence=False):
     try:
         sources = load_case_manifest(manifest_path)
     except (OSError, ValueError) as error:
         raise SystemExit(f"Case manifest error: {error}") from None
 
     totals = []
+    reports = []
+    remaining = MAX_EVIDENCE_CASE_BYTES
     for source in sources:
         try:
+            if evidence:
+                # Hash and parse the same snapshot, including original line endings and skipped bytes.
+                limit = min(MAX_EVIDENCE_SOURCE_BYTES, remaining)
+                with source.path.open("rb") as file:
+                    data = file.read(limit + 1)
+                if len(data) > limit:
+                    raise ValueError(f"source exceeds the case evidence byte limit ({limit} bytes)")
+                remaining -= len(data)
+                reports.append(_source_evidence(source, data, selected_type))
+                continue
+
             events, unparsed = parse_input(
                 source.path, selected_type, year=source.year, timezone=source.timezone,
             )
         except (OSError, ValueError) as error:
             raise SystemExit(f"Cannot process case source {source.source_id!r}: {error}") from None
         totals.append((source.source_id, len(events), len(unparsed)))
+
+    if evidence:
+        print(json.dumps({"service_filter": selected_type, "sources": reports}, indent=2))
+        return
 
     print(f"Case parse coverage ({selected_type}):")
     for source_id, parsed, skipped in totals:
@@ -78,7 +147,7 @@ def run_case_coverage(manifest_path, selected_type):
 
 def run_pipeline(args):
     if args.case_manifest is not None:
-        run_case_coverage(args.case_manifest, args.type)
+        run_case_coverage(args.case_manifest, args.type, evidence=args.case_evidence)
         return
 
     write_json, write_csv = get_output(args)
@@ -87,16 +156,7 @@ def run_pipeline(args):
         timezone=args.source_timezone or DEFAULT_SOURCE_TIMEZONE,
     )
 
-    detections = detect_ssh_brute_force(
-        events,
-        threshold=args.ssh_threshold,
-        window_seconds=args.ssh_window,
-    )
-    detections.extend(detect_ssh_success_after_failures(
-        events,
-        threshold=args.ssh_threshold,
-        window_seconds=args.ssh_window,
-    ))
+    detections = _detect_input(events, args.ssh_threshold, args.ssh_window)
     report = build_summary(
         events,
         len(unparsed_events),

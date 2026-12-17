@@ -117,6 +117,12 @@ def test_cli_exports_line_references_for_counted_and_overlapping_evidence(tmp_pa
 
     events = json.loads((output_dir / "parsed_events.json").read_text())
     assert [event["line_number"] for event in events] == [3, 4, 5]
+    assert all("source_id" not in event for event in events)
+    assert json.loads((output_dir / "unparsed_events.json").read_text()) == [
+        {"line": "unsupported test line", "reason": "invalid_timestamp", "service_guess": None},
+    ]
+    with (output_dir / "unparsed_events.csv").open(newline="") as unparsed_csv:
+        assert csv.DictReader(unparsed_csv).fieldnames == ["line", "reason", "service_guess"]
     with (output_dir / "parsed_events.csv").open(newline="") as parsed_csv:
         assert [row["line_number"] for row in csv.DictReader(parsed_csv)] == ["3", "4", "5"]
 

@@ -60,6 +60,11 @@ def get_args():
         type=Path,
         help="Read a local JSON manifest and print parse coverage per source",
     )
+    parser.add_argument(
+        "--case-evidence",
+        action="store_true",
+        help="Print source hashes, line references, and per-source findings as JSON",
+    )
 
     parser.add_argument(
         "--source-year",
@@ -95,6 +100,8 @@ def get_args():
     )
 
     args = parser.parse_args()
+    if args.case_evidence and args.case_manifest is None:
+        parser.error("--case-evidence requires --case-manifest")
     if args.case_manifest is not None:
         single_file_options = {
             "--output": args.output,

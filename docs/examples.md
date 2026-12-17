@@ -99,8 +99,25 @@ Case parse coverage (all):
 
 The two records describe the same instant. Totals follow manifest order.
 Blank lines are ignored, and lines excluded by an optional `-t` filter count
-as skipped. Case mode prints coverage only. Use `-i` separately for alerts
-and JSON/CSV exports.
+as skipped.
+
+Add `--case-evidence` to print source identities and evidence as JSON:
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_coverage/manifest.json --case-evidence
+```
+
+Each source entry includes its SHA-256 digest, parsed and skipped totals,
+and references identified by `source_id` and one-based `line_number`.
+Blank lines leave gaps in the references. The digest covers the exact bytes
+parsed, including blank lines, skipped lines, and original line endings.
+Compare it with `shasum -a 256 path/to/source.log` to verify a saved file.
+
+Findings use the existing SSH rules and default threshold and window within
+each source. The JSON omits raw log lines and does not create output files.
+Evidence mode reads UTF-8 logs up to 8 MiB per source and 32 MiB per case.
+Use `-i` for the existing single-file JSON and CSV exports.
 
 ## Service Filtering
 

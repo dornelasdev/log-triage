@@ -178,6 +178,31 @@ In the fixture, `activity:1` is a same-account sudo event and `activity:4`
 is a cron event at the time boundary. Both are context. The finding still
 counts two failures.
 
+### Export an Analyst Handoff
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/timeline.json \
+  --case-handoff case-review --ssh-threshold 2
+```
+
+The destination must be a new directory under an existing parent. The command
+writes `case.json` and `handoff.md` there and reports the destination.
+
+- `case.json` uses `schema_version: 1` and includes the case timeline report, source
+  SHA-256 digests, original line references, effective timestamp and rule
+  settings, skipped-line reasons, and limitations.
+- `handoff.md` summarizes coverage and findings for another analyst. It lists
+  evidence separately from nearby activity and identifies duplicates and
+  uncertain overlaps. Longer reference lists are available in the JSON.
+
+Both files omit raw log lines and command contents. Share the manifest and
+matching source snapshots separately through your approved evidence workflow.
+Use the source ID to locate the file and verify its digest before opening a
+referenced line. The same snapshots, source order, and effective settings
+produce byte-identical exports. Specify `year` for legacy sources to keep
+replay stable across calendar years.
+
 ## Service Filtering
 
 Parse only SSH events:

@@ -75,6 +75,12 @@ def get_args():
         action="store_true",
         help="Print case correlation JSON with chronological evidence and nearby activity",
     )
+    parser.add_argument(
+        "--case-handoff",
+        type=Path,
+        metavar="DIRECTORY",
+        help="Write case.json and handoff.md to a new directory",
+    )
 
     parser.add_argument(
         "--source-year",
@@ -116,6 +122,8 @@ def get_args():
         parser.error("--case-correlate requires --case-manifest")
     if args.case_timeline and args.case_manifest is None:
         parser.error("--case-timeline requires --case-manifest")
+    if args.case_handoff is not None and args.case_manifest is None:
+        parser.error("--case-handoff requires --case-manifest")
     if args.case_manifest is not None:
         single_file_options = {
             "--output": args.output,
@@ -123,7 +131,7 @@ def get_args():
             "--source-timezone": args.source_timezone,
             "--export-summary": args.export_summary,
         }
-        if not (args.case_correlate or args.case_timeline):
+        if not (args.case_correlate or args.case_timeline or args.case_handoff is not None):
             single_file_options["--ssh-threshold"] = args.ssh_threshold
             single_file_options["--ssh-window"] = args.ssh_window
         incompatible = [flag for flag, value in single_file_options.items() if value]

@@ -150,7 +150,7 @@ Use a case manifest to print separate parsed and skipped totals for saved logs:
 uv run --locked --offline python triage.py --case-manifest tests/fixtures/case_coverage/manifest.json
 ```
 
-Add `--case-evidence` for JSON with source digests, line references, and per-source findings. Use `--case-correlate` for cross-source SSH findings and overlap warnings, or `--case-timeline` to also see nearby sudo and cron activity in UTC order. See the [case examples](docs/examples.md#case-manifest-coverage).
+Add `--case-evidence` for JSON with source digests, line references, and per-source findings. Use `--case-correlate` for cross-source SSH findings and overlap warnings, or `--case-timeline` to also see nearby sudo and cron activity in UTC order. Use `--case-handoff DIRECTORY` to save a versioned case JSON and an analyst Markdown brief. [Case examples](docs/examples.md#case-manifest-coverage)
 
 ## Testing
 
@@ -187,6 +187,8 @@ The optional `outputs/summary.json` report contains:
 - rule-based detection results with per-line attempt contributions
 
 ### Roadmap (Short-Term)
+
+The offline case workflow now covers manifest validation, evidence traceability, cross-source correlation, a timeline, and analyst handoff.
 
 - Expand detection rules beyond SSH brute-force activity.
 - Add configurable output paths and detection profiles.

@@ -1,5 +1,24 @@
 # Changelog
 
+## v1.3.0
+
+Log Triage adds an opt-in workflow for reviewing several saved logs and handing off an investigation to another analyst.
+
+### Offline Case Triage
+
+- Use `--case-manifest` to validate local sources, apply per-source timestamp settings, and review parse coverage.
+- Use `--case-evidence` to trace records and findings to a source ID and original line number. Each source includes the SHA-256 digest of the bytes analyzed.
+- Use `--case-correlate` to match SSH activity across saved sources. Confirmed copies receive zero credit. Possible overlap is flagged, and copies with conflicting timestamps are excluded from cross-source correlation.
+- Use `--case-timeline` to show findings in UTC order and label nearby same-host, same-account sudo and cron activity as context.
+- Use `--case-handoff DIRECTORY` to write deterministic `case.json` (schema version 1) and `handoff.md` with findings, coverage gaps, evidence references, and limitations. The export omits raw log lines and command contents.
+
+### Upgrade Notes
+
+- The single-file CLI and its export formats remain available. Case analysis is opt-in and uses saved local files.
+- The dependency lock retains the same dependency versions.
+
+See the [case quickstart](README.md#case-handoff-quickstart) for an example with synthetic logs.
+
 ## v1.2.0
 
 Log Triage adds SSH context and source-line evidence to help analysts review what triggered an alert.

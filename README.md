@@ -110,6 +110,22 @@ Install `uv`, then create the project environment and install its locked depende
 uv sync --locked
 ```
 
+### Case Handoff Quickstart
+
+From the project root, run the included synthetic case:
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/timeline.json \
+  --case-handoff case-review --ssh-threshold 2
+```
+
+Use a new destination directory. The command writes `case-review/case.json`
+and `case-review/handoff.md`. Expect one cross-source finding with two counted
+failures (`auth:1`, `auth:2`) and an accepted login (`journal:1`).
+The confirmed copies (`mirror:1`, `mirror:2`) add zero attempts. The report
+shows no possible overlap and lists `activity:1` and `activity:4` as context.
+
 ## Usage
 
 From project root:

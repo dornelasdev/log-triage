@@ -176,11 +176,18 @@ The tool currently reports these reason labels:
 
 | Reason | Meaning |
 | --- | --- |
-| `invalid_timestamp` | The line does not start with a supported timestamp format. |
+| `invalid_timestamp` | The line does not start with a supported timestamp format, or in case mode the matched timestamp cannot be normalized (for example, February 30). |
 | `header_no_match` | The timestamp looks valid, but the full log header could not be parsed. |
-| `service_filtered_by_type` | The service was valid, but excluded by the selected `-t/--type` filter. |
+| `service_filtered_by_type` | The selected `-t/--type` filter excluded the service. In case mode this reason applies only to supported services. |
 | `unknown_service` | The service does not have a parser. |
 | `message_no_match` | The service is supported, but the message does not match a supported pattern. |
+
+Case evidence and handoff JSON keep each skipped line's source ID, physical
+line number, and reason. The additive `skipped_by_category` object groups
+nonzero counts per source as `filtered`, `unsupported_format` (header, service,
+or message), or `invalid_timestamp`. Case parsing continues after an invalid
+date. Case reports omit the skipped text. Single-file skip behavior and
+exports retain their existing format.
 
 ## Expansion Candidates
 

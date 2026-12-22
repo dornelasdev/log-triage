@@ -16,11 +16,14 @@ def parse_message_by_service(service, message, selected_type):
     return parsed_message
 
 
-def route_message(service, message, selected_type):
+def route_message(service, message, selected_type, *, classify_unknown_first=False):
     service_key = normalize_service(service)
+    supported = service_key in SUPPORTED_SERVICE_KEYS
+    if classify_unknown_first and not supported:
+        return None, "unknown_service"
     if selected_type != "all" and service_key != selected_type:
         return None, "service_filtered_by_type"
-    if service_key not in SUPPORTED_SERVICE_KEYS:
+    if not supported:
         return None, "unknown_service"
 
     if service == "sshd":

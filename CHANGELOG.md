@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Group CLI help by workflow and add a guided synthetic case for reviewing possible overlap, conflicting timestamps, and skipped lines.
+- Distinguish filtered records, unsupported formats, and invalid timestamps in case coverage. Impossible dates are reported by source and line without aborting the case.
 
 ## v1.3.0
 

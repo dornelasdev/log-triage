@@ -220,6 +220,20 @@ In `guided-review/handoff.md` and `case.json`, expect:
 - `legacy_utc:1` and `legacy_tokyo:1` refer to the same snapshot with different timezone settings. They are excluded from cross-source correlation. Verify which timezone was used when the log was written.
 - `journal:3` is skipped with `unknown_service`. The report lists the reference and reason so you can review that line separately.
 
+### Inspect Case Parsing Gaps
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_gaps/manifest.json --case-evidence -t sshd
+```
+
+Expect one parsed event at `auth:2` and six skipped records. The
+`skipped_by_category` counts are one filtered record (cron at `auth:3`),
+two invalid timestamps (`auth:1` and `auth:6`), and three unsupported
+formats (`auth:4`, `auth:5`, and `auth:7`). The skipped references
+retain their exact reason and omit the original log text. The same
+categories appear in the Markdown handoff.
+
 ## Service Filtering
 
 Parse only SSH events:

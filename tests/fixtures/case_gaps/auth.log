@@ -1,0 +1,7 @@
+2026-02-30T10:00:00+00:00 case-vm sshd[2501]: synthetic invalid date payload
+2026-02-28T10:00:01+00:00 case-vm sshd[2502]: Failed password for analyst from 203.0.113.10 port 61001 ssh2
+2026-02-28T10:00:02+00:00 case-vm CRON[2503]: (analyst) CMD (/usr/bin/true)
+2026-02-28T10:00:03+00:00 case-vm synthetic-service[2504]: synthetic unknown service payload
+2026-02-28T10:00:04+00:00 case-vm sshd[2505]: synthetic unsupported SSH payload
+Feb 29 10:00:05 case-vm sshd[2506]: synthetic invalid legacy date payload
+2026-02-28T10:00:06+00:00 synthetic malformed header payload

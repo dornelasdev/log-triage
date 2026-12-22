@@ -172,6 +172,10 @@ uv run --locked --offline python triage.py --case-manifest tests/fixtures/case_c
 
 Add `--case-evidence` for JSON with source digests, line references, and per-source findings. Use `--case-correlate` for cross-source SSH findings and overlap warnings, or `--case-timeline` to also see nearby sudo and cron activity in UTC order. Use `--case-handoff DIRECTORY` to save a versioned case JSON and an analyst Markdown brief. [Case examples](docs/examples.md#case-manifest-coverage)
 
+Case evidence separates filtered records, unsupported formats, and invalid
+timestamps. An invalid date is reported at its original source line and
+analysis continues. [Parsing gap example](docs/examples.md#inspect-case-parsing-gaps)
+
 ## Testing
 
 Run the automated test suite:

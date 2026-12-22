@@ -74,10 +74,13 @@ def render_handoff(case):
         gaps = ", ".join(
             f"`{reason}` ({count})" for reason, count in coverage["skipped_by_reason"].items()
         ) or "none"
+        categories = ", ".join(
+            f"`{category}` ({count})" for category, count in source["skipped_by_category"].items()
+        ) or "none"
         lines.append(
             f"- `{source_id}` — {totals['events_parsed']} parsed, {totals['lines_skipped']} "
             f"skipped, {len(source['detections'])} per-source finding(s). "
-            f"Skipped reasons: {gaps}. SHA-256 `{source['sha256']}`."
+            f"Gap categories: {categories}. Skipped reasons: {gaps}. SHA-256 `{source['sha256']}`."
         )
 
     lines.extend(["", "## Per-Source Findings", ""])

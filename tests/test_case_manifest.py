@@ -14,6 +14,7 @@ from triage import main
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = PROJECT_ROOT / "tests" / "fixtures" / "case_coverage" / "manifest.json"
+GAP_FIXTURE = PROJECT_ROOT / "tests" / "fixtures" / "case_gaps" / "manifest.json"
 
 
 def write_manifest(directory, data):
@@ -53,6 +54,40 @@ def test_case_cli_reports_coverage_in_manifest_order_from_another_directory(tmp_
         "- tokyo: 1 parsed, 1 skipped",
         "- utc: 1 parsed, 0 skipped",
     ]
+    assert not (tmp_path / "outputs").exists()
+
+
+def test_case_cli_reports_timestamp_format_and_filter_gaps(tmp_path):
+    coverage = run_case_cli(tmp_path, GAP_FIXTURE, "-t", "sshd")
+    assert coverage.returncode == 0, coverage.stderr
+    assert coverage.stdout.splitlines()[-1] == "- auth: 1 parsed, 6 skipped"
+
+    evidence = run_case_cli(tmp_path, GAP_FIXTURE, "-t", "sshd", "--case-evidence")
+    assert evidence.returncode == 0, evidence.stderr
+    source, = json.loads(evidence.stdout)["sources"]
+    assert source["totals"] == {"events_parsed": 1, "lines_skipped": 6}
+    assert source["parsed"] == [{"source_id": "auth", "line_number": 2, "event_type": "Failed"}]
+    assert source["skipped_by_category"] == {
+        "filtered": 1, "invalid_timestamp": 2, "unsupported_format": 3,
+    }
+    assert source["skipped"] == [
+        {"source_id": "auth", "line_number": line_number, "reason": reason}
+        for line_number, reason in [
+            (1, "invalid_timestamp"), (3, "service_filtered_by_type"), (4, "unknown_service"),
+            (5, "message_no_match"), (6, "invalid_timestamp"), (7, "header_no_match"),
+        ]
+    ]
+
+    destination = tmp_path / "handoff"
+    handoff = run_case_cli(tmp_path, GAP_FIXTURE, "-t", "sshd", "--case-handoff", str(destination))
+    assert handoff.returncode == 0, handoff.stderr
+    case = (destination / "case.json").read_text()
+    brief = (destination / "handoff.md").read_text()
+    assert json.loads(case)["sources"] == [source]
+    assert "Gap categories: `filtered` (1), `invalid_timestamp` (2), `unsupported_format` (3)" in brief
+    for output in (coverage.stdout, evidence.stdout, case, brief):
+        assert "payload" not in output
+        assert "Failed password" not in output
     assert not (tmp_path / "outputs").exists()
 
 

@@ -1,6 +1,13 @@
 from logtriage.router import route_message
 
 
+def test_unknown_service_filter_precedence_is_opt_in():
+    assert route_message("other", "example", "sshd") == (None, "service_filtered_by_type")
+    assert route_message("other", "example", "sshd", classify_unknown_first=True) == (
+        None, "unknown_service",
+    )
+
+
 def test_route_supported_ssh_message():
     message = "Accepted password for analyst from 203.0.113.10 port 61840 ssh2"
 

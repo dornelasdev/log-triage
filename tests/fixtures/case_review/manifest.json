@@ -1,0 +1,8 @@
+{
+  "sources": [
+    {"id": "auth", "path": "auth.log", "year": 2026, "timezone": "UTC"},
+    {"id": "journal", "path": "journal.log", "year": 2026, "timezone": "UTC"},
+    {"id": "legacy_utc", "path": "legacy.log", "year": 2026, "timezone": "UTC"},
+    {"id": "legacy_tokyo", "path": "legacy.log", "year": 2026, "timezone": "Asia/Tokyo"}
+  ]
+}

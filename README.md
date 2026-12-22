@@ -126,6 +126,10 @@ failures (`auth:1`, `auth:2`) and an accepted login (`journal:1`).
 The confirmed copies (`mirror:1`, `mirror:2`) add zero attempts. The report
 shows no possible overlap and lists `activity:1` and `activity:4` as context.
 
+Run `uv run --locked --offline python triage.py --help` to see options grouped
+by workflow. Then try the [guided review case](docs/examples.md#guided-review-case)
+to practice reviewing possible overlap, conflicting timestamps, and skipped lines.
+
 ## Usage
 
 From project root:

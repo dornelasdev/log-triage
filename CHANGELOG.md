@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Group CLI help by workflow and add a guided synthetic case for reviewing possible overlap, conflicting timestamps, and skipped lines.
+
 ## v1.3.0
 
 Log Triage adds an opt-in workflow for reviewing several saved logs and handing off an investigation to another analyst.

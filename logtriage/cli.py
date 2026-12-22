@@ -33,22 +33,29 @@ def source_timezone(value):
 
 
 def get_args():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(
+        description="Triage saved Linux authentication logs and investigate offline cases.",
+        epilog="See the README case handoff quickstart for a runnable synthetic example.",
+    )
+    input_options = parser.add_argument_group("Input selection")
+    single_file = parser.add_argument_group("Single-file options")
+    case = parser.add_argument_group("Case options")
+    shared = parser.add_argument_group("Filtering and SSH detection")
 
-    parser.add_argument(
+    single_file.add_argument(
         "-o", "--output",
         choices=["json", "csv", "both"],
         help="Select output format: json, csv or both",
     )
 
-    parser.add_argument(
+    shared.add_argument(
         "-t", "--type",
         choices=["all", "sshd", "sudo", "cron"],
         default="all",
         help="Filter logs by service type",
     )
 
-    inputs = parser.add_mutually_exclusive_group()
+    inputs = input_options.add_mutually_exclusive_group()
     inputs.add_argument(
         "-i", "--input",
         default=DEFAULT_INPUT_FILE,
@@ -60,55 +67,55 @@ def get_args():
         type=Path,
         help="Read a local JSON manifest and print parse coverage per source",
     )
-    parser.add_argument(
+    case.add_argument(
         "--case-evidence",
         action="store_true",
         help="Print source hashes, line references, and per-source findings as JSON",
     )
-    parser.add_argument(
+    case.add_argument(
         "--case-correlate",
         action="store_true",
         help="Print case evidence JSON with SSH findings across saved sources",
     )
-    parser.add_argument(
+    case.add_argument(
         "--case-timeline",
         action="store_true",
         help="Print case correlation JSON with chronological evidence and nearby activity",
     )
-    parser.add_argument(
+    case.add_argument(
         "--case-handoff",
         type=Path,
         metavar="DIRECTORY",
         help="Write case.json and handoff.md to a new directory",
     )
 
-    parser.add_argument(
+    single_file.add_argument(
         "--source-year",
         type=source_year,
         metavar="YEAR",
         help="Year for legacy syslog timestamps (default: current local year)",
     )
 
-    parser.add_argument(
+    single_file.add_argument(
         "--source-timezone",
         type=source_timezone,
         metavar="IANA_ZONE",
         help=f"Timezone for legacy syslog timestamps (default: {DEFAULT_SOURCE_TIMEZONE})",
     )
 
-    parser.add_argument(
+    single_file.add_argument(
         "--export-summary",
         action="store_true",
         help="Export the terminal summary and detections to outputs/summary.json",
     )
 
-    parser.add_argument(
+    shared.add_argument(
         "--ssh-threshold",
         type=positive_int,
         help=f"Failed SSH attempts required for detection (default: {DEFAULT_SSH_THRESHOLD})",
     )
 
-    parser.add_argument(
+    shared.add_argument(
         "--ssh-window",
         type=positive_int,
         metavar="SECONDS",

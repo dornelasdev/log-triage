@@ -203,6 +203,23 @@ referenced line. The same snapshots, source order, and effective settings
 produce byte-identical exports. Specify `year` for legacy sources to keep
 replay stable across calendar years.
 
+### Guided Review Case
+
+From the project root, run the exercise with a new destination directory:
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_review/manifest.json \
+  --case-handoff guided-review --ssh-threshold 2
+```
+
+In `guided-review/handoff.md` and `case.json`, expect:
+
+- Two cross-source findings, a brute-force alert and a successful login after failures. Each counts two failures. The follow-up cites the accepted login at `journal:2`.
+- `auth:1` and `journal:1` are possible copies in different snapshots. Both are counted and both findings are marked uncertain. Review the original sources before treating the count as independent attempts.
+- `legacy_utc:1` and `legacy_tokyo:1` refer to the same snapshot with different timezone settings. They are excluded from cross-source correlation. Verify which timezone was used when the log was written.
+- `journal:3` is skipped with `unknown_service`. The report lists the reference and reason so you can review that line separately.
+
 ## Service Filtering
 
 Parse only SSH events:

@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
+from stat import S_ISREG
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from logtriage.config import DEFAULT_SOURCE_TIMEZONE
@@ -28,7 +29,7 @@ def _unique_json_object(pairs):
     return fields
 
 
-def _resolve_source_path(value, root):
+def _resolve_source_path(value, root, *, allow_missing=False):
     if not isinstance(value, str) or not value.strip() or "\0" in value:
         raise ValueError("path must be a non-empty local relative file path")
     path = Path(value)
@@ -41,14 +42,20 @@ def _resolve_source_path(value, root):
         resolved = (root / path).resolve()
         if not resolved.is_relative_to(root):
             raise ValueError("path resolves outside the manifest directory")
-        if not resolved.is_file():
+        try:
+            mode = resolved.stat().st_mode
+        except FileNotFoundError:
+            if allow_missing:
+                return resolved
+            raise ValueError("path must name an existing regular file") from None
+        if not S_ISREG(mode):
             raise ValueError("path must name an existing regular file")
     except (OSError, RuntimeError) as error:
         raise ValueError(f"cannot resolve path {value!r}: {error}") from error
     return resolved
 
 
-def load_case_manifest(manifest_path):
+def load_case_manifest(manifest_path, *, allow_missing=False):
     # Anchor paths to the directory containing the manifest, not the current working directory.
     if not manifest_path.is_file():
         raise ValueError("manifest must be an existing regular file")
@@ -83,7 +90,7 @@ def load_case_manifest(manifest_path):
             raise ValueError(f"source {source_id!r}: invalid IANA timezone {timezone!r}") from error
 
         try:
-            path = _resolve_source_path(entry["path"], root)
+            path = _resolve_source_path(entry["path"], root, allow_missing=allow_missing)
         except ValueError as error:
             raise ValueError(f"source {source_id!r}: {error}") from error
         sources.append(CaseSource(source_id, path, year, timezone))

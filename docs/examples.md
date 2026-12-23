@@ -255,6 +255,28 @@ excluded from cross-source correlation. Overlap examples are representative.
 They neither prove duplication nor change the counts. The JSON omits raw
 log lines.
 
+### Verify a Received Handoff
+
+After generating the guided handoff, compare the SHA-256 digests in its
+`case.json` against the local files resolved by the manifest:
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_review/manifest.json \
+  --case-verify guided-review/case.json
+```
+
+The JSON lists each source by ID. `match` means the bytes have the recorded
+digest. `altered` means the digests differ. `missing` means the source ID or
+file is absent. `unexpected` identifies an extra manifest source. Exit
+status is 0 for a complete match, 1 for any discrepancy, and 2 for invalid
+input or a read error. The unchanged guided fixture reports four matches.
+
+Verification hashes local files without parsing their log lines and does
+not modify the manifest or handoff. It compares bytes against the recorded
+digests. It does not authenticate the handoff or verify the analysis,
+timestamps, manifest settings, or Markdown content.
+
 ## Service Filtering
 
 Parse only SSH events:

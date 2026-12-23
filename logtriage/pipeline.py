@@ -1,4 +1,5 @@
 import json
+import sys
 from collections import Counter
 from dataclasses import replace
 from datetime import datetime
@@ -9,6 +10,7 @@ from logtriage.case_correlation import correlate_case_sources
 from logtriage.case_handoff import write_case_handoff
 from logtriage.case_manifest import load_case_manifest
 from logtriage.case_timeline import build_case_timeline
+from logtriage.case_verify import verify_case_handoff
 from logtriage.cli import get_output
 from logtriage.config import (
     DEFAULT_SOURCE_TIMEZONE,
@@ -188,6 +190,17 @@ def run_case_coverage(
 
 
 def run_pipeline(args):
+    if args.case_verify is not None:
+        try:
+            verification = verify_case_handoff(args.case_verify, args.case_manifest)
+        except (OSError, ValueError) as error:
+            print(f"Cannot verify case handoff: {error}", file=sys.stderr)
+            raise SystemExit(2) from None
+        print(json.dumps(verification, indent=2))
+        if not verification["verified"]:
+            raise SystemExit(1)
+        return
+
     if args.case_manifest is not None:
         timeline = args.case_timeline or args.case_handoff is not None
         correlate = args.case_correlate or args.case_explain or timeline

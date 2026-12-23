@@ -179,6 +179,9 @@ analysis continues. [Parsing gap example](docs/examples.md#inspect-case-parsing-
 Use `--case-explain` to see why correlation counted, flagged, or excluded
 evidence. [Explanation example](docs/examples.md#explain-case-correlation)
 
+Use `--case-verify CASE_JSON` to check a received handoff against the source
+files named in your local manifest. [Verification example](docs/examples.md#verify-a-received-handoff)
+
 ## Testing
 
 Run the automated test suite:

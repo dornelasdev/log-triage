@@ -93,6 +93,12 @@ def get_args():
         metavar="DIRECTORY",
         help="Write case.json and handoff.md to a new directory",
     )
+    case.add_argument(
+        "--case-verify",
+        type=Path,
+        metavar="CASE_JSON",
+        help="Verify saved handoff digests against the local case manifest",
+    )
 
     single_file.add_argument(
         "--source-year",
@@ -138,6 +144,13 @@ def get_args():
         parser.error("--case-timeline requires --case-manifest")
     if args.case_handoff is not None and args.case_manifest is None:
         parser.error("--case-handoff requires --case-manifest")
+    if args.case_verify is not None:
+        if args.case_manifest is None:
+            parser.error("--case-verify requires --case-manifest")
+        if (args.case_evidence or args.case_correlate or args.case_explain or args.case_timeline
+                or args.case_handoff is not None or args.type != "all"
+                or args.ssh_threshold is not None or args.ssh_window is not None):
+            parser.error("--case-verify cannot be combined with analysis options")
     if args.case_manifest is not None:
         single_file_options = {
             "--output": args.output,

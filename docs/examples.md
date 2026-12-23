@@ -234,6 +234,27 @@ formats (`auth:4`, `auth:5`, and `auth:7`). The skipped references
 retain their exact reason and omit the original log text. The same
 categories appear in the Markdown handoff.
 
+### Explain Case Correlation
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_review/manifest.json --case-explain --ssh-threshold 2
+```
+
+`--case-explain` enables correlation and adds `correlation.explanations` to
+the case JSON, including when writing a handoff. Finding indexes are
+one-based. Per-finding evidence lists the credited attempts and why a record
+was counted or retained with zero credit, such as a confirmed snapshot copy
+or an observed login. The overlap section cites example neighbors and gives
+the reason (matching password event or nearby PAM failure). Exclusions cite
+the copies of a snapshot line whose normalized timestamps disagree.
+
+The guided fixture shows `auth:1` and `journal:1` as possible copies that
+still contribute one attempt each. `legacy_utc:1` and `legacy_tokyo:1` are
+excluded from cross-source correlation. Overlap examples are representative.
+They neither prove duplication nor change the counts. The JSON omits raw
+log lines.
+
 ## Service Filtering
 
 Parse only SSH events:

@@ -118,7 +118,7 @@ def _source_evidence(source, data, selected_type):
 
 def run_case_coverage(
     manifest_path, selected_type, *, evidence=False, correlation=None, timeline=False,
-    handoff_dir=None,
+    handoff_dir=None, explain=False,
 ):
     try:
         sources = load_case_manifest(manifest_path)
@@ -167,7 +167,9 @@ def run_case_coverage(
         report = {"service_filter": selected_type, "sources": reports}
         if correlation is not None:
             digests = {source["source_id"]: source["sha256"] for source in reports}
-            report["correlation"] = correlate_case_sources(case_events, digests, *correlation)
+            report["correlation"] = correlate_case_sources(
+                case_events, digests, *correlation, explain=explain,
+            )
             if timeline:
                 report["timeline"] = build_case_timeline(case_events, digests, report["correlation"])
         if handoff_dir is not None:
@@ -188,12 +190,12 @@ def run_case_coverage(
 def run_pipeline(args):
     if args.case_manifest is not None:
         timeline = args.case_timeline or args.case_handoff is not None
-        correlate = args.case_correlate or timeline
+        correlate = args.case_correlate or args.case_explain or timeline
         correlation = (args.ssh_threshold, args.ssh_window) if correlate else None
         run_case_coverage(
             args.case_manifest, args.type,
             evidence=args.case_evidence or correlate, correlation=correlation,
-            timeline=timeline, handoff_dir=args.case_handoff,
+            timeline=timeline, handoff_dir=args.case_handoff, explain=args.case_explain,
         )
         return
 

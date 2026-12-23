@@ -176,6 +176,9 @@ Case evidence separates filtered records, unsupported formats, and invalid
 timestamps. An invalid date is reported at its original source line and
 analysis continues. [Parsing gap example](docs/examples.md#inspect-case-parsing-gaps)
 
+Use `--case-explain` to see why correlation counted, flagged, or excluded
+evidence. [Explanation example](docs/examples.md#explain-case-correlation)
+
 ## Testing
 
 Run the automated test suite:

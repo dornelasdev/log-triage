@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "case_correlation"
 
 
-def correlate(cwd, manifest, threshold=2, *, timeline=False):
-    flag = "--case-timeline" if timeline else "--case-correlate"
+def correlate(cwd, manifest, threshold=2, *, timeline=False, explain=False):
+    flag = "--case-explain" if explain else "--case-timeline" if timeline else "--case-correlate"
     result = subprocess.run(
         [
             sys.executable, str(ROOT / "triage.py"), "--case-manifest", str(manifest),
@@ -139,6 +139,57 @@ def test_case_cli_surfaces_cross_source_pam_overlap(tmp_path):
     assert alert["failed_attempts"] == 3
     assert alert["overlap_uncertain"] is True
     assert [ref["contributed_attempts"] for ref in alert["evidence"]] == [1, 2]
+    explained = json.loads(correlate(tmp_path, manifest, explain=True))["correlation"]
+    explanation = explained.pop("explanations")
+    assert explained == correlation
+    assert [row["reason"] for row in explanation["findings"][0]["evidence"]] == [
+        "explicit_password_failure", "inferred_pam_failures",
+    ]
+    assert explanation["possible_overlap"][0]["reasons"] == [
+        {"reason": "nearby_pam_failure", "examples": [{"source_id": "journal", "line_number": 1}]},
+    ]
+
+
+def test_case_cli_explains_guided_case_without_changing_correlation(tmp_path):
+    manifest = FIXTURE.parent / "case_review" / "manifest.json"
+    output = correlate(tmp_path, manifest, explain=True)
+    assert output == correlate(tmp_path, manifest, explain=True)
+    assert "Failed password" not in output and "Synthetic unparsed event" not in output
+    report = json.loads(output)
+    explanation = report["correlation"].pop("explanations")
+    assert report == json.loads(correlate(tmp_path, manifest))
+
+    assert explanation["possible_overlap"][0] == {
+        "source_id": "auth", "line_number": 1,
+        "reasons": [{"reason": "matching_password_event",
+                     "examples": [{"source_id": "journal", "line_number": 1}]}],
+    }
+    assert explanation["excluded"] == [{
+        "reason": "same_snapshot_line_different_timestamps",
+        "records": [
+            {"source_id": "legacy_utc", "line_number": 1, "timestamp": "2026-09-20T10:00:05+00:00"},
+            {"source_id": "legacy_tokyo", "line_number": 1, "timestamp": "2026-09-20T10:00:05+09:00"},
+        ],
+    }]
+    followup = explanation["findings"][1]
+    assert followup["finding_index"] == 2
+    assert [(ref["reason"], ref["contributed_attempts"], ref["overlap_uncertain"])
+            for ref in followup["evidence"]] == [
+        ("explicit_password_failure", 1, True),
+        ("explicit_password_failure", 1, True),
+        ("observed_login", 0, False),
+    ]
+
+
+def test_case_cli_explains_confirmed_mirrors(tmp_path):
+    report = json.loads(correlate(tmp_path, FIXTURE / "manifest.json", explain=True))
+    finding, = report["correlation"]["explanations"]["findings"]
+    mirror_refs = [ref for ref in finding["evidence"] if ref["source_id"] == "mirror"]
+    assert len(mirror_refs) == 2
+    for line, ref in enumerate(mirror_refs, start=1):
+        assert ref["reason"] == "confirmed_snapshot_copy"
+        assert ref["contributed_attempts"] == 0
+        assert ref["duplicate_of"] == {"source_id": "auth", "line_number": line}
 
 
 def test_case_cli_timeline_adds_utc_context_without_changing_correlation(tmp_path):

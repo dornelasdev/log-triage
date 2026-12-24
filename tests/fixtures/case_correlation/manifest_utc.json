@@ -1,0 +1,7 @@
+{
+  "sources": [
+    {"id": "auth", "path": "failures.log", "year": 2026, "timezone": "UTC"},
+    {"id": "mirror", "path": "failures.log", "year": 2026, "timezone": "UTC"},
+    {"id": "journal", "path": "logins.log"}
+  ]
+}

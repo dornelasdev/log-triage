@@ -25,3 +25,11 @@ FIELDNAMES = [
 ]
 
 UNPARSED_FIELDNAMES = ["line", "reason", "service_guess"]
+
+GAP_CATEGORIES = {
+    "invalid_timestamp": "invalid_timestamp",
+    "header_no_match": "unsupported_format",
+    "unknown_service": "unsupported_format",
+    "message_no_match": "unsupported_format",
+    "service_filtered_by_type": "filtered",
+}

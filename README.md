@@ -182,6 +182,9 @@ evidence. [Explanation example](docs/examples.md#explain-case-correlation)
 Use `--case-verify CASE_JSON` to check a received handoff against the source
 files named in your local manifest. [Verification example](docs/examples.md#verify-a-received-handoff)
 
+Use `--case-compare BEFORE AFTER` to compare two saved `case.json` reports.
+[Comparison example](docs/examples.md#compare-two-saved-handoffs)
+
 ## Testing
 
 Run the automated test suite:

@@ -67,6 +67,13 @@ def get_args():
         type=Path,
         help="Read a local JSON manifest and print parse coverage per source",
     )
+    inputs.add_argument(
+        "--case-compare",
+        nargs=2,
+        type=Path,
+        metavar=("BEFORE", "AFTER"),
+        help="Compare two saved case.json handoffs offline",
+    )
     case.add_argument(
         "--case-evidence",
         action="store_true",
@@ -134,6 +141,13 @@ def get_args():
     )
 
     args = parser.parse_args()
+    if args.case_compare is not None and (
+        args.output or args.source_year is not None or args.source_timezone or args.export_summary
+        or args.type != "all" or args.ssh_threshold is not None or args.ssh_window is not None
+        or args.case_evidence or args.case_correlate or args.case_explain or args.case_timeline
+        or args.case_handoff is not None or args.case_verify is not None
+    ):
+        parser.error("--case-compare cannot be combined with analysis or verification options")
     if args.case_evidence and args.case_manifest is None:
         parser.error("--case-evidence requires --case-manifest")
     if args.case_correlate and args.case_manifest is None:

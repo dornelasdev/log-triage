@@ -6,6 +6,7 @@ from datetime import datetime
 from hashlib import sha256
 from io import StringIO
 
+from logtriage.case_compare import compare_handoffs
 from logtriage.case_correlation import correlate_case_sources
 from logtriage.case_handoff import write_case_handoff
 from logtriage.case_manifest import load_case_manifest
@@ -20,19 +21,13 @@ from logtriage.config import (
 from logtriage.detection import detect_ssh_brute_force, detect_ssh_success_after_failures
 from logtriage.parsers.header import parse_log_line, regex_timestamp
 from logtriage.router import route_message
+from logtriage.schema import GAP_CATEGORIES
 from logtriage.summary import build_summary, print_summary
 from logtriage.writers import write_outputs, write_summary
 
 
 MAX_EVIDENCE_SOURCE_BYTES = 8 * 1024 * 1024
 MAX_EVIDENCE_CASE_BYTES = 32 * 1024 * 1024
-GAP_CATEGORIES = {
-    "invalid_timestamp": "invalid_timestamp",
-    "header_no_match": "unsupported_format",
-    "unknown_service": "unsupported_format",
-    "message_no_match": "unsupported_format",
-    "service_filtered_by_type": "filtered",
-}
 
 
 def _parse_lines(lines, selected_type, *, year, timezone, case_mode=False):
@@ -190,6 +185,17 @@ def run_case_coverage(
 
 
 def run_pipeline(args):
+    if args.case_compare is not None:
+        try:
+            comparison = compare_handoffs(*args.case_compare)
+        except (OSError, ValueError) as error:
+            print(f"Cannot compare case handoffs: {error}", file=sys.stderr)
+            raise SystemExit(2) from None
+        print(json.dumps(comparison, indent=2))
+        if comparison["changed"]:
+            raise SystemExit(1)
+        return
+
     if args.case_verify is not None:
         try:
             verification = verify_case_handoff(args.case_verify, args.case_manifest)

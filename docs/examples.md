@@ -277,6 +277,40 @@ not modify the manifest or handoff. It compares bytes against the recorded
 digests. It does not authenticate the handoff or verify the analysis,
 timestamps, manifest settings, or Markdown content.
 
+### Compare Two Saved Handoffs
+
+Run from the project root using two new destination directories:
+
+```bash
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/manifest.json \
+  --case-handoff compare-before --ssh-threshold 2
+uv run --locked --offline python triage.py \
+  --case-manifest tests/fixtures/case_correlation/manifest_utc.json \
+  --case-handoff compare-after --ssh-threshold 2
+uv run --locked --offline python triage.py \
+  --case-compare compare-before/case.json compare-after/case.json
+```
+
+The two manifests point to the same logs. The second interprets the legacy
+failure timestamps in UTC instead of Tokyo time. Expect no source, digest, or
+coverage changes. The configuration diff lists the timezone change for
+`auth` and `mirror`, and the one follow-up finding appears only under `before`.
+
+The JSON separates added or removed source IDs, changed digests for retained
+IDs, applied settings, coverage totals and line-level gap changes, findings,
+and uncertain references. A `null` before or after value indicates an addition
+or removal. Exit status is **0** for no differences in those sections, **1**
+for differences, and **2** for invalid input or a read error.
+
+Comparison reads schema-version-1 handoffs directly. It does not open or
+verify source logs, rerun rules, or include raw log text. Follow-up findings
+match by the accepted login's source and line within the same scope.
+Brute-force findings match by scope and source IP, plus host and account
+for cross-source findings. Renamed sources or shifted login lines can appear
+as removals and additions. Timeline context, optional explanation details,
+and Markdown prose are outside the comparison.
+
 ## Service Filtering
 
 Parse only SSH events:

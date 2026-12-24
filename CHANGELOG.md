@@ -6,6 +6,7 @@
 - Distinguish filtered records, unsupported formats, and invalid timestamps in case coverage. Impossible dates are reported by source and line without aborting the case.
 - Add opt-in correlation explanations with evidence contributions, overlap examples, and conflicting timestamp exclusions.
 - Verify saved handoff source digests offline against a local manifest, with per-source results and exit status.
+- Compare two saved case handoffs offline with separate differences for source membership, digests, configuration, coverage, findings, and uncertainty.
 
 ## v1.3.0
 

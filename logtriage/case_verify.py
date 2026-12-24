@@ -1,38 +1,7 @@
-import json
-import re
 from hashlib import sha256
 
-from logtriage.case_handoff import SCHEMA_VERSION
-from logtriage.case_manifest import SOURCE_ID, _unique_json_object, load_case_manifest
-
-
-SHA256_HEX = re.compile(r"[0-9a-f]{64}")
-
-
-def _recorded_digests(report_path):
-    if not report_path.is_file():
-        raise ValueError("case JSON must be an existing regular file")
-    data = json.loads(report_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_json_object)
-    if (not isinstance(data, dict) or type(data.get("schema_version")) is not int
-            or data["schema_version"] != SCHEMA_VERSION):
-        raise ValueError("unsupported case JSON schema version")
-    sources = data.get("sources")
-    if not isinstance(sources, list) or not sources:
-        raise ValueError("case JSON must record at least one source")
-    recorded = {}
-    for source in sources:
-        if not isinstance(source, dict):
-            raise ValueError("invalid source entry in case JSON")
-        source_id = source.get("source_id")
-        digest = source.get("sha256")
-        if not isinstance(source_id, str) or SOURCE_ID.fullmatch(source_id) is None:
-            raise ValueError("invalid source ID in case JSON")
-        if source_id in recorded:
-            raise ValueError(f"duplicate source ID {source_id!r} in case JSON")
-        if not isinstance(digest, str) or SHA256_HEX.fullmatch(digest) is None:
-            raise ValueError(f"invalid SHA-256 digest for source {source_id!r}")
-        recorded[source_id] = digest
-    return recorded
+from logtriage.case_manifest import load_case_manifest
+from logtriage.case_report import load_case_report, recorded_sources
 
 
 def _file_digest(path):
@@ -44,14 +13,15 @@ def _file_digest(path):
 
 
 def verify_case_handoff(report_path, manifest_path):
-    recorded = _recorded_digests(report_path)
+    recorded = recorded_sources(load_case_report(report_path))
     local = {
         source.source_id: source.path
         for source in load_case_manifest(manifest_path, allow_missing=True)
     }
 
     results = []
-    for source_id, expected in recorded.items():
+    for source_id, source in recorded.items():
+        expected = source["sha256"]
         result = {"source_id": source_id, "expected_sha256": expected}
         if source_id not in local:
             result.update(status="missing", reason="absent_from_manifest")
